@@ -23,7 +23,7 @@ module "environment" {
 
   locations = [
     {
-      slug             = "outdoor-lyngby"
+      slug             = "lyngby"
       danfossGatewayId = "your-danfoss-gateway-id"
       latitude         = 56.1629
       longitude        = 10.2039

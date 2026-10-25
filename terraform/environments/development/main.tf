@@ -29,6 +29,9 @@ module "environment" {
       danfossGatewayId = "your-danfoss-gateway-id"
       latitude         = 56.1629
       longitude        = 10.2039
+      humidityThresholds = {
+        "Kælder" = 75
+      }
     },
   ]
 

@@ -79,6 +79,11 @@ resource "azurerm_function_app_flex_consumption" "this" {
     "HumidityAlert__Recipients"              = jsonencode(var.humidity_alert_recipients)
     "HumidityAlert__SenderAddress"           = var.humidity_alert_sender_address
     "CommunicationServices__Endpoint"        = var.communication_services_endpoint
+
+    # Data warehouse sync (Feature 8): off until the database has its schema and the Function App's
+    # database user (Feature 9), so the daily sync doesn't fail every run.
+    "DwhSync__Enabled"     = tostring(var.dwh_sync_enabled)
+    "DwhSync__CatchUpDays" = tostring(var.dwh_sync_catch_up_days)
   }
 
   tags = var.tags

@@ -42,6 +42,7 @@ public sealed class DimLocationRoomConfiguration : IEntityTypeConfiguration<DimL
         builder.Property(l => l.LocationSlug).HasMaxLength(Location.MaxSlugLength).IsUnicode(false).IsRequired();
         builder.Property(l => l.DanfossDeviceId).HasMaxLength(100).IsUnicode(false).UseCollation(DeviceIdCollation);
         builder.Property(l => l.RoomName).HasMaxLength(200).UseCollation(RoomNameCollation);
+        builder.Property(l => l.DeviceType).HasMaxLength(100);
 
         builder.HasIndex(l => new { l.LocationSlug, l.DanfossDeviceId })
             .IsUnique()

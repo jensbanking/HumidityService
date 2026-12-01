@@ -1,3 +1,5 @@
+using HumidityService.Application.DependencyInjection;
+using HumidityService.Application.Interfaces;
 using HumidityService.Domain.Models;
 using HumidityService.Infrastructure.DependencyInjection;
 using HumidityService.Infrastructure.Persistence.Dwh;
@@ -193,6 +195,27 @@ public class HumidityDwhContextTests
         var exception = Assert.Throws<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<HumidityDwhContext>());
 
         Assert.Contains("SqlConnectionString", exception.Message);
+    }
+
+    [Fact]
+    public async Task DisabledSync_WithoutConnectionString_RunsWithoutTouchingTheDatabase()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["DwhSync:Enabled"] = "false",
+            ["Locations"] = "[{\"slug\":\"aarhus-house1\",\"danfossGatewayId\":\"gw-1\",\"latitude\":56.1629,\"longitude\":10.2039}]",
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddLogging();
+        services.AddHumidityApplication();
+        services.AddHumidityInfrastructure(configuration);
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+
+        var sync = scope.ServiceProvider.GetRequiredService<IClimateWarehouseSyncService>();
+
+        Assert.Null(await sync.SyncRecentAsync(CancellationToken.None));
     }
 
     private static ServiceProvider BuildProvider(Dictionary<string, string?> settings)

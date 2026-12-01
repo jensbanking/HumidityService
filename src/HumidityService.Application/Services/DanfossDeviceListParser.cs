@@ -13,9 +13,10 @@ public static class DanfossDeviceListParser
 {
     private const string TemperatureCode = "temp_current";
     private const string HumidityCode = "humidity_value";
+    private const string TargetTemperatureCode = "temp_set";
     private const string GatewayDeviceType = "Gateway";
 
-    // Danfoss reports temperature and humidity as integers scaled by 10 (e.g. 597 = 59.7 %).
+    // Danfoss reports temperatures and humidity as integers scaled by 10 (e.g. 597 = 59.7 %, temp_set 210 = 21.0 °C).
     private const double ValueScale = 10.0;
 
     /// <summary>Returns the ids of every device in the response.</summary>
@@ -28,7 +29,7 @@ public static class DanfossDeviceListParser
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var device in GetResultArray(document).EnumerateArray())
         {
-            if (device.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
+            if (device.ValueKind == JsonValueKind.Object && device.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
             {
                 ids.Add(id.GetString()!);
             }
@@ -47,7 +48,7 @@ public static class DanfossDeviceListParser
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var device in GetResultArray(document).EnumerateArray())
         {
-            if (device.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String &&
+            if (device.ValueKind == JsonValueKind.Object && device.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String &&
                 device.TryGetProperty("device_type", out var type) && type.ValueKind == JsonValueKind.String &&
                 type.GetString()!.Contains(GatewayDeviceType, StringComparison.OrdinalIgnoreCase))
             {
@@ -86,7 +87,7 @@ public static class DanfossDeviceListParser
                 writer.WriteStartArray(property.Name);
                 foreach (var device in property.Value.EnumerateArray())
                 {
-                    if (device.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && deviceIds.Contains(id.GetString()!))
+                    if (device.ValueKind == JsonValueKind.Object && device.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && deviceIds.Contains(id.GetString()!))
                     {
                         device.WriteTo(writer);
                     }
@@ -115,7 +116,8 @@ public static class DanfossDeviceListParser
         var readings = new List<RoomClimateReading>();
         foreach (var device in GetResultArray(document).EnumerateArray())
         {
-            if (!device.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
+            if (device.ValueKind != JsonValueKind.Object ||
+                !device.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
                 !device.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.Array)
             {
                 continue;
@@ -125,7 +127,8 @@ public static class DanfossDeviceListParser
             double? humidity = null;
             foreach (var entry in status.EnumerateArray())
             {
-                if (!entry.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.String ||
+                if (entry.ValueKind != JsonValueKind.Object ||
+                    !entry.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.String ||
                     !entry.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.Number)
                 {
                     continue;
@@ -149,6 +152,70 @@ public static class DanfossDeviceListParser
         }
 
         return readings;
+    }
+
+    /// <summary>
+    /// Returns the measurements of every device that reports at least one of <c>temp_current</c>,
+    /// <c>humidity_value</c> and <c>temp_set</c> (so a gateway is left out), for loading into the data
+    /// warehouse. Devices without a string <c>id</c> and <c>name</c> are skipped. Names are trimmed.
+    /// </summary>
+    /// <param name="rawJson">A raw device list, e.g. a location's indoor extract.</param>
+    /// <exception cref="JsonException">The body is not valid JSON or has no <c>result</c> array.</exception>
+    public static IReadOnlyList<DeviceClimateReading> GetDeviceReadings(string rawJson)
+    {
+        using var document = JsonDocument.Parse(rawJson);
+
+        var readings = new List<DeviceClimateReading>();
+        foreach (var device in GetResultArray(document).EnumerateArray())
+        {
+            if (device.ValueKind != JsonValueKind.Object ||
+                !device.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String ||
+                !device.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String)
+            {
+                continue;
+            }
+
+            var deviceType = device.TryGetProperty("device_type", out var type) && type.ValueKind == JsonValueKind.String
+                ? type.GetString()
+                : null;
+
+            var values = device.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.Array
+                ? ReadScaledValues(status)
+                : new Dictionary<string, double>();
+
+            var reading = new DeviceClimateReading(
+                id.GetString()!,
+                name.GetString()!.Trim(),
+                deviceType,
+                values.TryGetValue(TemperatureCode, out var temperature) ? temperature : null,
+                values.TryGetValue(HumidityCode, out var humidity) ? humidity : null,
+                values.TryGetValue(TargetTemperatureCode, out var target) ? target : null);
+
+            if (reading.HasMeasurements)
+            {
+                readings.Add(reading);
+            }
+        }
+
+        return readings;
+    }
+
+    // The numeric status values we store, divided by ValueScale; anything else in the status list is ignored.
+    private static Dictionary<string, double> ReadScaledValues(JsonElement status)
+    {
+        var values = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var entry in status.EnumerateArray())
+        {
+            if (entry.ValueKind == JsonValueKind.Object &&
+                entry.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String &&
+                code.GetString() is TemperatureCode or HumidityCode or TargetTemperatureCode &&
+                entry.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.Number)
+            {
+                values[code.GetString()!] = value.GetDouble() / ValueScale;
+            }
+        }
+
+        return values;
     }
 
     private static JsonElement GetResultArray(JsonDocument document)

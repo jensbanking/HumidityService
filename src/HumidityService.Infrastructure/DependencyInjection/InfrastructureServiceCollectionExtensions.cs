@@ -41,6 +41,9 @@ public static class InfrastructureServiceCollectionExtensions
             sp.GetRequiredService<TokenCredential>()));
         services.AddSingleton<IRawClimateBlobStorage, BlobRawClimateStorage>();
         services.AddSingleton<IHumidityAlertStateStore, BlobHumidityAlertStateStore>();
+        services.AddSingleton<IClimateBlobReader, BlobClimateReader>();
+        services.AddSingleton(sp => ConfigurationWarehouseSyncSettings.Create(sp.GetRequiredService<IConfiguration>()));
+        services.AddScoped<IClimateWarehouse, EfClimateWarehouse>();
 
         services.AddSingleton(sp => ConfigurationHumidityAlertSettings.Create(sp.GetRequiredService<IConfiguration>()));
         services.Configure<AcsEmailOptions>(options =>

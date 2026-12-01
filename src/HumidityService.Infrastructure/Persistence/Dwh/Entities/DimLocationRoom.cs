@@ -20,6 +20,13 @@ public class DimLocationRoom
     /// <summary>The room name (the Danfoss device name); <c>null</c> on the location-level row.</summary>
     public string? RoomName { get; set; }
 
+    /// <summary>
+    /// The Danfoss device type, e.g. <c>Danfoss Ally™ Room Sensor</c> or <c>Danfoss Ally™ Radiator Thermostat</c>;
+    /// <c>null</c> on the location-level row or when Danfoss doesn't report it. A physical room can have
+    /// several devices (e.g. a sensor and a thermostat), each its own row.
+    /// </summary>
+    public string? DeviceType { get; set; }
+
     /// <summary>Whether this is the location-level row rather than a room.</summary>
     public bool IsLocationLevel { get; set; }
 
@@ -32,6 +39,7 @@ public class DimLocationRoom
     /// <param name="locationSlug">The location's slug.</param>
     /// <param name="danfossDeviceId">The room's Danfoss device id.</param>
     /// <param name="roomName">The room's name.</param>
-    public static DimLocationRoom ForRoom(string locationSlug, string danfossDeviceId, string roomName) =>
-        new() { LocationSlug = locationSlug, DanfossDeviceId = danfossDeviceId, RoomName = roomName };
+    /// <param name="deviceType">The Danfoss device type, if reported.</param>
+    public static DimLocationRoom ForRoom(string locationSlug, string danfossDeviceId, string roomName, string? deviceType = null) =>
+        new() { LocationSlug = locationSlug, DanfossDeviceId = danfossDeviceId, RoomName = roomName, DeviceType = deviceType };
 }

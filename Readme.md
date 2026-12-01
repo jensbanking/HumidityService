@@ -60,9 +60,29 @@ flowchart LR
 2. For each location, outdoor climate data is first retrieved from Open-Meteo, then indoor climate data from the Danfoss Ally API. A failure for one location does not block processing of the others, and a failed outdoor fetch does not block the location's indoor ingestion or humidity alert.
 3. Raw JSON payloads are persisted to Azure Blob Storage under the hour they were captured (UTC): the account-wide Danfoss response once (`yyyy/MM/dd/HH/apiraw_….json`), and per location the raw Open-Meteo response, the raw Danfoss sub-devices response, and the location's own devices extracted from the account-wide response (`yyyy/MM/dd/HH/{location}/{outdoor|subdevices|indoor}_{location}_….json`).
 4. Right after the location's indoor extract is persisted, the humidity of every room with a humidity sensor is checked against its limit, and an email alert, including the outdoor reading, is sent for the location if any room is at or above it (see [Humidity Alerts](#humidity-alerts)).
-5. Processing services transform raw payloads into dimensional models, validating incoming payloads and routing corrupt or unparseable files to a dedicated `dead-letter` container.
-6. Fact and dimension records are synchronized into Azure SQL Database.
+5. Once a day (03:00 UTC) a separate function, `WarehouseSync`, loads the stored indoor and outdoor blobs into the Azure SQL data warehouse (see [Data Warehouse Sync](#data-warehouse-sync)). It runs on its own schedule rather than after every hourly ingestion, so the serverless database can auto-pause in between.
+6. (Planned, Feature 11) Incoming payloads are validated, and corrupt or unparseable files are routed to a dedicated `dead-letter` container.
 7. Power BI consumes the dimensional model for reporting.
+
+## Data Warehouse Sync
+
+`WarehouseSync` (timer, daily at 03:00 UTC) and `WarehouseSyncManual` (HTTP) load blobs into the warehouse. Neither calls the Danfoss or Open-Meteo APIs; they only read what ingestion stored.
+
+- **What is loaded:** each location's `indoor_…` blob (one fact row per device that reports `temp_current`, `humidity_value` or `temp_set`; the gateway has none and is left out) and `outdoor_…` blob (`current.temperature_2m` / `relative_humidity_2m`). `apiraw` and `subdevices` blobs, and blobs of locations that aren't configured, are ignored.
+- **Catching up:** the daily run looks at today and the `DwhSync__CatchUpDays` (default 7) days before it and loads every hour that isn't in the warehouse yet, so a missed run or a failed blob is picked up the next day.
+- **Idempotency:** every write is an upsert on (date, hour, room/location) in one serializable transaction, so loading a blob again updates its rows instead of duplicating them.
+- **Isolation:** a blob that can't be read, parsed or written is logged and skipped, and one location's failure doesn't stop the others; the run then fails (a failed invocation) so it's visible.
+- **Enabled:** `DwhSync__Enabled` (default `false`). Terraform keeps it `false` in Azure until Feature 9 has created the schema and the Function App's database user there.
+
+Backfill or reload on demand (function key required in Azure; locally none):
+
+```bash
+# One location, one month; add &reprocess=true to reload hours that are already loaded
+curl -X POST "https://<function-app>.azurewebsites.net/api/dwh-sync?from=2026-11-01&to=2026-11-30&location=aarhus-house1&code=<function-key>"
+```
+
+`from` is required, `to` defaults to `from` (UTC days, `yyyy-MM-dd`), and `location` defaults to all. One request may span at most 31 days, because an HTTP request in Azure times out after about 230 seconds (a week of one location took under a minute locally) - split longer backfills into months, one location at a time. It returns `{"Loaded":…,"Skipped":…,"Empty":…,"Failed":…}` (`Skipped` = already loaded, `Empty` = nothing to store), 400 for bad arguments and 503 while the sync is disabled.
+- **Implausible values** (temperature outside -60..100 °C, humidity outside 0..100 %, e.g. a sensor's error code) are dropped with a warning instead of being stored, so they can't block a day's load.
 
 
 ## Humidity Alerts
@@ -166,7 +186,8 @@ Ensure Azurite is running for local blob management. Create a `local.settings.js
     "HumidityAlert__Recipients": "[\"you@example.com\"]",
     "HumidityAlert__SenderAddress": "humidity@<your-acs-domain>.azurecomm.net",
     "CommunicationServices__Endpoint": "https://<your-acs-resource>.communication.azure.com",
-    "SqlConnectionString": "Server=localhost;Database=HumidityDwh;Trusted_Connection=True;TrustServerCertificate=True;"
+    "SqlConnectionString": "Server=localhost;Database=HumidityDwh;Trusted_Connection=True;TrustServerCertificate=True;",
+    "DwhSync__Enabled": "true"
   }
 }
 ```

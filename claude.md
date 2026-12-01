@@ -145,19 +145,22 @@ A feature may only be marked `[x]` after the `definition-of-done` skill (`.claud
 * Implement a **Temperature and Humidity Fact Table** (`FactIndoorClimateReading`).
 * Implement a **Temperature and Humidity Fact Table** (`FactOutdoorClimateReading`).
 
-### - [ ] Feature 8: Data Processing & ETL Logic
+### - [x] Feature 8: Data Processing & ETL Logic
 * Build a core process to parse raw JSON source structures using the Danfoss OpenAPI specification.
-* Chain execution within the Azure Function immediately following successful raw data ingestion.
-* Support an argument parameter to trigger processing independently without pulling fresh API data.
+* Run the sync as its own timer function once a day (03:00 UTC), not chained after every hourly ingestion (decided 2026-12-01, see the resolved decision below). It catches up on the last `DwhSync__CatchUpDays` (default 7) days' hours that aren't loaded yet.
+* Support an argument parameter to trigger processing independently without pulling fresh API data: an HTTP trigger (`POST /api/dwh-sync?from=&to=&location=&reprocess=`, function key).
 * Enable batch processing to backfill and catch up on unprocessed blobs from storage, keyed by both location and date so backfill can target a specific location without reprocessing others. Blob paths are date/hour first (`yyyy/MM/dd/HH/{location}/...`), so a location's backfill lists by date prefix and filters on the `{location}` segment.
 * Guarantee strict **Idempotency** for all data entries written to the Data Warehouse.
-* **Open decision (revisit when building this feature):** "chain immediately following ingestion" above would hit Azure SQL every hour, which works against the serverless database's auto-pause (Feature 3 sets `auto_pause_delay_in_minutes = 60`, Azure's minimum). Consider decoupling the DWH sync onto its own, less frequent schedule (e.g. every few hours or once daily) instead of running it right after every hourly ingestion. Decide the actual cadence here, not earlier - it has no impact on the Feature 3 infrastructure.
+* Hours already in the warehouse are found by querying it, not by marking blobs.
+* `DwhSync__Enabled` (default `false`) gates the sync; it stays off in Azure until Feature 9 has created the schema and database user.
+* **Resolved decision (2026-12-01): daily sync.** Chaining the sync after ingestion would hit Azure SQL every hour, which works against the serverless database's auto-pause (Feature 3 sets `auto_pause_delay_in_minutes = 60`, Azure's minimum). It therefore runs once a day on its own schedule, so the database can sleep the rest of the day; data in the warehouse is up to a day old, while the blobs (and the humidity alert) stay hourly. No impact on the Feature 3 infrastructure.
 
 ### - [ ] Feature 9: CI/CD Database Migration Pipeline
 * Extend the Feature 4 GitHub Actions pipeline to execute Entity Framework Core database migrations against target databases, once Feature 7 (Data Warehouse schema) and Feature 8 (ETL logic) exist.
+* Run `dotnet tool restore` before `dotnet ef` (the tool is pinned in `dotnet-tools.json`), and set `DwhSync__Enabled = true` (`dwh_sync_enabled`) once migrations have run.
 * Resolve the `manage_database_user = false` gap in the Terraform SQL module (see `terraform/README.md`, "What's still open") so the Function App's managed identity can authenticate to Azure SQL non-interactively.
 * Decide and implement migration cadence/safety — e.g. run only on schema-changing deploys. Applies the same manual-approval gate as Feature 12 for `staging`/`production`.
-* Resolves the open decision under Feature 8 about DWH sync cadence vs. serverless SQL auto-pause: migrations/sync run on this pipeline's own schedule, decoupled from the hourly ingestion trigger.
+* The DWH sync cadence vs. serverless SQL auto-pause was decided in Feature 8 (a daily timer, decoupled from the hourly ingestion); this pipeline only applies migrations.
 
 ### - [ ] Feature 10: Monitoring & Alerting
 * Design operational dashboards inside Azure Application Insights.

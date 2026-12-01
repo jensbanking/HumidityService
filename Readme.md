@@ -106,9 +106,29 @@ Example email body:
 
 ## Data Warehouse Schema
 
-The Azure SQL Database implements a dimensional Star Schema modeled using Entity Framework Core:
-* **Fact Tables:** `FactIndoorClimateReading` and `FactOutdoorClimateReading` (Metrics: Temperature, Humidity)
-* **Dimension Tables:** `DimDate`, `DimTime`, `DimLocationRoom`
+The Azure SQL Database holds a star schema in the `dwh` schema, modeled code-first with Entity Framework Core (`src/HumidityService.Infrastructure/Persistence/Dwh`). All dates and hours are UTC, like the blob paths.
+
+| Table | Grain | Key | Notes |
+|---|---|---|---|
+| `DimDate` | one row per day | `DateKey` = `yyyyMMdd` | Danish month/day names, ISO week, weekend flag. Added by the ETL as data arrives. |
+| `DimTime` | one row per hour | `TimeKey` = hour 0-23 | Seeded by the migration; `DayPart` is `nat`/`morgen`/`dag`/`aften`. |
+| `DimLocationRoom` | one row per room, plus one location-level row per location | `LocationRoomKey` (identity) | A room is identified by location slug + Danfoss device id; a renamed room keeps its row and only `RoomName` changes (SCD type 1). The location-level row (no device, no room) is what outdoor readings point to. |
+| `FactIndoorClimateReading` | one row per room per hour | (`DateKey`, `TimeKey`, `LocationRoomKey`) | `TemperatureCelsius` (`temp_current`), `HumidityPercent` (`humidity_value`, null without a sensor), `TargetTemperatureCelsius` (`temp_set`), `SourceBlobPath`, `LoadedAtUtc`. |
+| `FactOutdoorClimateReading` | one row per location per hour | (`DateKey`, `TimeKey`, `LocationRoomKey`) | `TemperatureCelsius` (`temperature_2m`), `HumidityPercent` (`relative_humidity_2m`), `SourceBlobPath`, `LoadedAtUtc`. |
+
+The fact keys make loads idempotent: reprocessing an hour updates its rows instead of adding new ones. Measures are `decimal(4,1)`; deleting a dimension row that facts point to is refused.
+
+Migrations live in `Persistence/Dwh/Migrations`; `dotnet-ef` is a local tool (`dotnet tool restore`):
+
+```bash
+# Add a migration after changing the model (no database needed)
+dotnet ef migrations add <Name> --project src/HumidityService.Infrastructure --output-dir Persistence/Dwh/Migrations
+
+# Apply to a local SQL Server (or set the SqlConnectionString environment variable to target another database)
+dotnet ef database update --project src/HumidityService.Infrastructure
+```
+
+Applying migrations to Azure is Feature 9.
 
 
 ## Data Integrity
@@ -141,7 +161,7 @@ Ensure Azurite is running for local blob management. Create a `local.settings.js
     "HumidityAlert__Recipients": "[\"you@example.com\"]",
     "HumidityAlert__SenderAddress": "humidity@<your-acs-domain>.azurecomm.net",
     "CommunicationServices__Endpoint": "https://<your-acs-resource>.communication.azure.com",
-    "SqlConnectionString": "Server=localhost;Database=HumidityDwh;Trusted_Connection=True;"
+    "SqlConnectionString": "Server=localhost;Database=HumidityDwh;Trusted_Connection=True;TrustServerCertificate=True;"
   }
 }
 ```

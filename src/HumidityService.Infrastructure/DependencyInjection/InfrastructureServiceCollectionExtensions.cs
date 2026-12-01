@@ -7,8 +7,10 @@ using HumidityService.Infrastructure.Configuration;
 using HumidityService.Infrastructure.Email;
 using HumidityService.Infrastructure.ExternalApis.Danfoss;
 using HumidityService.Infrastructure.ExternalApis.OpenMeteo;
+using HumidityService.Infrastructure.Persistence.Dwh;
 using HumidityService.Infrastructure.Resilience;
 using HumidityService.Infrastructure.Storage;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -49,6 +51,20 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IEmailSender>(sp => new AcsEmailSender(
             sp.GetRequiredService<IOptions<AcsEmailOptions>>(),
             endpoint => new EmailClient(endpoint, sp.GetRequiredService<TokenCredential>(), AzureRetryPipeline.WithoutSdkRetries(new EmailClientOptions()))));
+
+        // The connection string is read when the context is first resolved, so hosts that never touch the
+        // warehouse don't need one.
+        services.AddDbContext<HumidityDwhContext>((sp, options) =>
+        {
+            var connectionString = sp.GetRequiredService<IConfiguration>()[HumidityDwhSqlServer.ConnectionStringKey];
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                throw new InvalidOperationException(
+                    $"'{HumidityDwhSqlServer.ConnectionStringKey}' is not configured; the data warehouse can't be reached.");
+            }
+
+            HumidityDwhSqlServer.Configure(options, connectionString);
+        });
 
         services.AddHttpClient<IDanfossAuthClient, DanfossAuthClient>((sp, client) =>
             {

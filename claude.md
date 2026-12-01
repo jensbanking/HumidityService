@@ -137,7 +137,7 @@ A feature may only be marked `[x]` after the `definition-of-done` skill (`.claud
 * Take the outdoor values from the Open-Meteo response just fetched (`current.temperature_2m`, `current.relative_humidity_2m`), not by re-reading blob storage. If either value is `null` or missing in the response, treat the reading as unavailable (`Ude: ikke tilgængelig`), the same as a failed fetch.
 * Use one UTC timestamp for the whole run, so a location's indoor and outdoor blobs always land in the same `yyyy/MM/dd/HH` folder.
 
-### - [ ] Feature 7: Data Warehouse Design (EF Core)
+### - [x] Feature 7: Data Warehouse Design (EF Core)
 * Model a Relational Star Schema using Entity Framework Core code-first approach.
 * Implement a **Date Dimension** (`DimDate`).
 * Implement a **Time Dimension** (`DimTime`).

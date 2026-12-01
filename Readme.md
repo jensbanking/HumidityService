@@ -112,9 +112,11 @@ The Azure SQL Database holds a star schema in the `dwh` schema, modeled code-fir
 |---|---|---|---|
 | `DimDate` | one row per day | `DateKey` = `yyyyMMdd` | Danish month/day names, ISO week, weekend flag. Added by the ETL as data arrives. |
 | `DimTime` | one row per hour | `TimeKey` = hour 0-23 | Seeded by the migration; `DayPart` is `nat`/`morgen`/`dag`/`aften`. |
-| `DimLocationRoom` | one row per room, plus one location-level row per location | `LocationRoomKey` (identity) | A room is identified by location slug + Danfoss device id (compared case-sensitively); a renamed room keeps its row and only `RoomName` changes (SCD type 1). `RoomName` uses the `Danish_Norwegian_CI_AS` collation, so rooms sort in Danish order (æ, ø, å last). The location-level row (no device, no room) is what outdoor readings point to. |
+| `DimLocationRoom` | one row per room, plus one location-level row per location | `LocationRoomKey` (identity) | A room is identified by location slug + Danfoss device id (compared case-sensitively); a renamed room keeps its row and only `RoomName` changes (SCD type 1). `RoomName` also sets the Danish collation itself, so rooms sort in Danish order (æ, ø, å last) even on a database with another default. The location-level row (no device, no room) is what outdoor readings point to. |
 | `FactIndoorClimateReading` | one row per room per hour | (`DateKey`, `TimeKey`, `LocationRoomKey`) | `TemperatureCelsius` (`temp_current`), `HumidityPercent` (`humidity_value`), `TargetTemperatureCelsius` (`temp_set`) - each null when the device doesn't report it (e.g. no humidity sensor) - plus `SourceBlobPath`, `LoadedAtUtc`. |
 | `FactOutdoorClimateReading` | one row per location per hour | (`DateKey`, `TimeKey`, `LocationRoomKey`) | `TemperatureCelsius` (`temperature_2m`), `HumidityPercent` (`relative_humidity_2m`), `SourceBlobPath`, `LoadedAtUtc`. |
+
+The database's default collation is Danish (`Danish_Norwegian_CI_AS`), so text sorts and compares in Danish order; note that it treats "aa" as "å". In Azure, Terraform sets it (`database_collation` in `terraform/modules/sql`); changing it recreates the database. Danfoss device ids use a binary collation (`Latin1_General_100_BIN2`) instead, so they compare exactly, case included.
 
 The fact keys make loads idempotent: reprocessing an hour updates its rows instead of adding new ones. Measures are `decimal(4,1)`; deleting a dimension row that facts point to is refused.
 
@@ -123,6 +125,9 @@ Migrations live in `Persistence/Dwh/Migrations`; `dotnet-ef` is a local tool (`d
 ```bash
 # Add a migration after changing the model (no database needed)
 dotnet ef migrations add <Name> --project src/HumidityService.Infrastructure --output-dir Persistence/Dwh/Migrations
+
+# Locally, create the database with the Danish collation first - EF would otherwise create it with the server's default
+sqlcmd -S localhost -E -C -Q "CREATE DATABASE [HumidityDwh] COLLATE Danish_Norwegian_CI_AS;"
 
 # Apply to a local SQL Server (or set the SqlConnectionString environment variable to target another database)
 dotnet ef database update --project src/HumidityService.Infrastructure

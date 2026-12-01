@@ -48,9 +48,9 @@ Two layers:
    `terraform.tfvars` (see `terraform.tfvars.example`), in CI from the `LOCATIONS` secret. Change
    locations there.
 
-3. After `apply`, follow `modules/sql/README.md` to grant the Function App's managed identity a
-   contained database user (skipped by default - `manage_database_user = false` - since it needs
-   network line-of-sight to the VNet-firewalled SQL server that a normal apply doesn't have).
+3. After the first `apply`, run the one-time `db_owner` grant for the environment's pipeline service
+   principal (`modules/sql/README.md`). The deploy pipeline then applies the migrations and creates
+   the Function App's database user on every deploy.
 
 ## CI/CD
 
@@ -58,8 +58,9 @@ Two layers:
   `terraform validate` (with `-backend=false`, so no Azure login) for `bootstrap` and all four
   environments.
 - `.github/workflows/deploy-development.yml` runs on push to `main`: `terraform plan`/`apply` for
-  `development`, then deploys the compiled Function App into the Function App this Terraform
-  provisions (the code itself isn't part of Terraform).
+  `development`, then applies the database migrations and the Function App's database user
+  (through a temporary firewall rule for the runner), then deploys the compiled Function App into
+  the Function App this Terraform provisions (the code itself isn't part of Terraform).
 - `bootstrap` is never applied by the pipeline - run it by hand as above.
 
 ## What's still open

@@ -1,6 +1,8 @@
 # Azure SQL Database for the data warehouse (Feature 7). Access is Managed-Identity-only:
 # SQL native authentication is disabled server-wide (azuread_authentication_only), and the
-# only network path in is the VNet the Function App integrates into (no public firewall rules).
+# standing network path in is the VNet the Function App integrates into. The deploy pipeline's
+# migrate job adds an IP firewall rule for its runner while it runs and always removes it again;
+# Terraform defines no IP rules.
 
 locals {
   # Serverless SKUs (e.g. "GP_S_Gen5_1") require min_capacity/auto_pause_delay_in_minutes to be
@@ -26,7 +28,9 @@ resource "azurerm_mssql_server" "this" {
 
   minimum_tls_version = "1.2"
 
-  # No public firewall rules are defined; the VNet rule below is the only allowed path in.
+  # Public access must stay enabled for IP firewall rules to work: Terraform defines none, and the
+  # deploy pipeline's temporary runner rule is the only one that should ever exist (besides an
+  # admin's own, added by hand for SSMS/Query editor and removed afterwards).
   public_network_access_enabled = true
 
   tags = var.tags

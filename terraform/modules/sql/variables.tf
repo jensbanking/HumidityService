@@ -57,29 +57,6 @@ variable "function_subnet_id" {
   type        = string
 }
 
-variable "function_identity_principal_id" {
-  description = "Object (principal) ID of the Function App's system-assigned managed identity. Granted a contained database user via a post-provision script, since the azurerm provider cannot run T-SQL directly."
-  type        = string
-}
-
-variable "function_identity_name" {
-  description = "Name to give the contained database user created for the Function App's managed identity (typically the Function App name)."
-  type        = string
-}
-
-variable "manage_database_user" {
-  description = <<-EOT
-    Whether Terraform should attempt to create the contained database user for the Function
-    App's managed identity via sqlcmd (local-exec). Requires the machine running `terraform
-    apply` to have network line-of-sight to the SQL server (temporarily allowed through the
-    VNet rule, e.g. a GitHub Actions self-hosted runner inside the VNet, or a jump host) and
-    the `sqlcmd`/Az.Sql PowerShell tooling installed. Set to false to skip and run the
-    CREATE USER / ALTER ROLE statements manually instead - see modules/sql/README.md.
-  EOT
-  type        = bool
-  default     = false
-}
-
 variable "tags" {
   description = "Common tags applied to SQL resources."
   type        = map(string)

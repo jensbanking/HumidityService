@@ -72,7 +72,7 @@ flowchart LR
 - **Catching up:** the daily run looks at today and the `DwhSync__CatchUpDays` (default 7) days before it and loads every hour that isn't in the warehouse yet, so a missed run or a failed blob is picked up the next day.
 - **Idempotency:** every write is an upsert on (date, hour, room/location) in one serializable transaction, so loading a blob again updates its rows instead of duplicating them.
 - **Isolation:** a blob that can't be read, parsed or written is logged and skipped, and one location's failure doesn't stop the others; the run then fails (a failed invocation) so it's visible.
-- **Enabled:** `DwhSync__Enabled` (default `false`). Terraform keeps it `false` in Azure until Feature 9 has created the schema and the Function App's database user there.
+- **Enabled:** `DwhSync__Enabled` (default `false`; Terraform's `dwh_sync_enabled`). It is `true` in development, where the deploy pipeline applies the migrations and creates the Function App's database user, and `false` in the environments without a pipeline yet.
 
 Backfill or reload on demand (function key required in Azure; locally none):
 
@@ -153,7 +153,7 @@ sqlcmd -S localhost -E -C -Q "CREATE DATABASE [HumidityDwh] COLLATE Danish_Norwe
 dotnet ef database update --project src/HumidityService.Infrastructure
 ```
 
-Applying migrations to Azure is Feature 9.
+In Azure the deploy pipeline applies the migrations (see [CI/CD](#cicd)); `dotnet ef database update` is for local databases.
 
 
 ## Data Integrity
@@ -209,12 +209,11 @@ terraform apply
 ```
 
 ## CI/CD
-1. Build
-2. Unit Tests
-3. Terraform Plan
-4. Terraform Apply
-5. EF Migration
-6. Function Deployment
+Pull requests run `ci.yml` (build, tests incl. the warehouse tests on a throwaway SQL Server, 80 % coverage gate, Terraform validate). A push to `main` runs `deploy-development.yml`:
+1. **Build & test** - also generates one idempotent migration script (`dotnet ef migrations script --idempotent`, artifact `db-migrations`).
+2. **Terraform apply** (development).
+3. **Database migrations** - allows the runner's IP through the SQL firewall for the job, applies the migration script (each migration only if missing from `dwh.__EFMigrationsHistory`, so it's a no-op when nothing changed), creates or updates the Function App's database user (`scripts/sql/function-app-db-user.sql`), and removes the firewall rule again. Requires a one-time `db_owner` grant for the pipeline per environment - see `terraform/modules/sql/README.md`.
+4. **Function deployment** - only after the migrations, so new code always finds its schema.
 
 ## Monitoring & Operations
 Application logs and traces are structured via OpenTelemetry. Live monitoring dashboards, ingestion health states, ELT processing metrics, and operational alerts are available through Azure Application Insights.

@@ -36,12 +36,6 @@ variable "database_sku_name" {
   default     = "GP_S_Gen5_1"
 }
 
-variable "manage_database_user" {
-  description = "Whether to attempt automatic contained-database-user creation (see modules/sql/README.md)."
-  type        = bool
-  default     = false
-}
-
 variable "tenant_id" {
   description = "Entra ID tenant ID."
   type        = string
@@ -113,4 +107,10 @@ variable "tags" {
   description = "Common tags applied to all resources in this environment."
   type        = map(string)
   default     = {}
+}
+
+variable "dwh_sync_enabled" {
+  description = "Whether the daily data warehouse sync loads blobs into Azure SQL (DwhSync__Enabled). Enable only once the deploy pipeline applies the migrations and creates the Function App's database user for this environment."
+  type        = bool
+  default     = false
 }

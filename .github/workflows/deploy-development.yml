@@ -6,6 +6,8 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "scripts/sql/**"
+      - "dotnet-tools.json"
       - "terraform/environments/development/**"
       - "terraform/modules/**"
       - ".github/workflows/deploy-development.yml"
@@ -53,6 +55,22 @@ jobs:
           path: function-app.zip
           retention-days: 7
 
+      # One idempotent script with every migration: each is applied only if missing from
+      # dwh.__EFMigrationsHistory, so running it on every deploy is safe and a no-op when nothing changed.
+      # Generating it needs no database (HumidityDwhDesignTimeContextFactory).
+      - name: Generate migration script
+        run: |
+          dotnet tool restore
+          dotnet ef migrations script --idempotent --no-build --configuration Release \
+            --project src/HumidityService.Infrastructure --context HumidityDwhContext \
+            --output db-migrations.sql
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-migrations
+          path: db-migrations.sql
+          retention-days: 7
+
   terraform:
     name: Terraform apply (development)
     needs: build-and-test
@@ -83,6 +101,8 @@ jobs:
     outputs:
       resource_group_name: ${{ steps.tf-outputs.outputs.resource_group_name }}
       function_app_name: ${{ steps.tf-outputs.outputs.function_app_name }}
+      sql_server_fqdn: ${{ steps.tf-outputs.outputs.sql_server_fqdn }}
+      sql_database_name: ${{ steps.tf-outputs.outputs.sql_database_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -113,10 +133,118 @@ jobs:
         run: |
           echo "resource_group_name=$(terraform output -raw resource_group_name)" >> "$GITHUB_OUTPUT"
           echo "function_app_name=$(terraform output -raw function_app_name)" >> "$GITHUB_OUTPUT"
+          echo "sql_server_fqdn=$(terraform output -raw sql_server_fqdn)" >> "$GITHUB_OUTPUT"
+          echo "sql_database_name=$(terraform output -raw sql_database_name)" >> "$GITHUB_OUTPUT"
+
+  # Applies the EF Core migrations and creates the Function App's database user, before the new code is
+  # deployed. The SQL server only accepts the Function App's subnet, so the runner's IP is allowed for the
+  # duration of the job and removed again whatever happens. The pipeline's service principal signs in
+  # with its Entra token and needs db_owner in the database - a one-time grant, see
+  # terraform/modules/sql/README.md.
+  migrate:
+    name: Database migrations (development)
+    needs: [build-and-test, terraform]
+    runs-on: ubuntu-latest
+    environment: development
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      RESOURCE_GROUP: ${{ needs.terraform.outputs.resource_group_name }}
+      FUNCTION_APP_NAME: ${{ needs.terraform.outputs.function_app_name }}
+      SQL_SERVER_FQDN: ${{ needs.terraform.outputs.sql_server_fqdn }}
+      SQL_DATABASE: ${{ needs.terraform.outputs.sql_database_name }}
+      SQLCMD_VERSION: v1.8.2
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: db-migrations
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # go-sqlcmd signs in with the Azure CLI's login above (ActiveDirectoryDefault).
+      - name: Install go-sqlcmd
+        run: |
+          curl -sSfL "https://github.com/microsoft/go-sqlcmd/releases/download/${SQLCMD_VERSION}/sqlcmd-linux-amd64.tar.bz2" \
+            | tar -xj -C "$RUNNER_TEMP" sqlcmd
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Allow the runner through the SQL firewall
+        run: |
+          ip=$(curl -sSf https://api.ipify.org)
+          rule="github-runner-${{ github.run_id }}-${{ github.run_attempt }}"
+          # Recorded before creating, so the cleanup step also runs if creation fails or is cancelled midway.
+          echo "FIREWALL_RULE=$rule" >> "$GITHUB_ENV"
+          az sql server firewall-rule create --resource-group "$RESOURCE_GROUP" --server "${SQL_SERVER_FQDN%%.*}" \
+            --name "$rule" --start-ip-address "$ip" --end-ip-address "$ip" --output none
+
+      # The serverless database may be paused; the first connection resumes it, which can take a minute.
+      # Only "not available yet" errors are retried; a login failure won't fix itself.
+      - name: Wait for the database
+        run: |
+          for attempt in $(seq 1 10); do
+            if output=$(sqlcmd -S "tcp:$SQL_SERVER_FQDN,1433" -d "$SQL_DATABASE" --authentication-method ActiveDirectoryDefault \
+                -l 60 -b -Q "SELECT 1" 2>&1); then
+              echo "Database is online."
+              exit 0
+            fi
+            echo "$output"
+            if grep -qE "18456|33134|Login failed" <<< "$output"; then
+              echo "::error::The pipeline can't sign in to $SQL_DATABASE. Has the one-time db_owner grant for its service principal been run (terraform/modules/sql/README.md)?"
+              exit 1
+            fi
+            echo "Attempt $attempt failed; retrying in 15 s."
+            sleep 15
+          done
+          echo "::error::Could not connect to $SQL_DATABASE after 10 attempts."
+          exit 1
+
+      - name: Apply migrations
+        run: >
+          sqlcmd -S "tcp:$SQL_SERVER_FQDN,1433" -d "$SQL_DATABASE" --authentication-method ActiveDirectoryDefault
+          -I -b -i db-migrations.sql
+
+      - name: Create the Function App's database user
+        run: |
+          app_id=$(az functionapp show --resource-group "$RESOURCE_GROUP" --name "$FUNCTION_APP_NAME" --query id --output tsv)
+          client_id=$(az rest --method get \
+            --url "https://management.azure.com${app_id}/providers/Microsoft.ManagedIdentity/identities/default?api-version=2023-01-31" \
+            --query properties.clientId --output tsv)
+          # Both values are pasted into the SQL script as text, so only accept the expected shapes.
+          if ! [[ "$FUNCTION_APP_NAME" =~ ^[a-z0-9-]+$ ]]; then
+            echo "::error::Unexpected Function App name '$FUNCTION_APP_NAME'."
+            exit 1
+          fi
+          if ! [[ "$client_id" =~ ^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ ]]; then
+            echo "::error::Could not read the Function App's managed identity client id (got '$client_id')."
+            exit 1
+          fi
+          sqlcmd -S "tcp:$SQL_SERVER_FQDN,1433" -d "$SQL_DATABASE" --authentication-method ActiveDirectoryDefault \
+            -I -b -v FunctionAppName="$FUNCTION_APP_NAME" -v FunctionAppClientId="$client_id" \
+            -i scripts/sql/function-app-db-user.sql
+
+      # Also runs when creating the rule failed or was cancelled; a rule that doesn't exist is skipped, while a
+      # failed delete of an existing one fails the job, so a standing rule never goes unnoticed.
+      - name: Remove the runner's firewall rule
+        if: always() && env.FIREWALL_RULE != ''
+        run: |
+          server="${SQL_SERVER_FQDN%%.*}"
+          if az sql server firewall-rule show --resource-group "$RESOURCE_GROUP" --server "$server" --name "$FIREWALL_RULE" --output none 2>/dev/null; then
+            az sql server firewall-rule delete --resource-group "$RESOURCE_GROUP" --server "$server" --name "$FIREWALL_RULE"
+            echo "Removed firewall rule $FIREWALL_RULE."
+          else
+            echo "Firewall rule $FIREWALL_RULE does not exist; nothing to remove."
+          fi
 
   deploy:
     name: Deploy Function App code
-    needs: [build-and-test, terraform]
+    needs: [build-and-test, terraform, migrate]
     runs-on: ubuntu-latest
     environment: development
     permissions:

@@ -160,6 +160,8 @@ A feature may only be marked `[x]` after the `definition-of-done` skill (`.claud
 * Run `dotnet tool restore` before `dotnet ef` (the tool is pinned in `dotnet-tools.json`), and set `DwhSync__Enabled = true` (`dwh_sync_enabled`) once migrations have run.
 * Resolve the `manage_database_user = false` gap in the Terraform SQL module (see `terraform/README.md`, "What's still open") so the Function App's managed identity can authenticate to Azure SQL non-interactively.
 * Decide and implement migration cadence/safety — e.g. run only on schema-changing deploys. Applies the same manual-approval gate as Feature 12 for `staging`/`production`.
+* **Decided (2026-12-01):** migrations run on every deploy as one idempotent script (`dotnet ef migrations script --idempotent`, generated in the build job), after Terraform and before the code deploy, so new code always finds its schema; a deploy without schema changes applies nothing.
+* **Decided:** the pipeline reaches the VNet-firewalled SQL server through a firewall rule for the runner's IP, added for the migrate job and always removed again; its service principal signs in with its Entra token and holds `db_owner`, granted once per environment by the SQL admin (`terraform/modules/sql/README.md`). It creates the Function App's database user from the identity's client id (`WITH SID ..., TYPE = E`), so the SQL server needs no Directory Readers role; this replaces `manage_database_user`.
 * The DWH sync cadence vs. serverless SQL auto-pause was decided in Feature 8 (a daily timer, decoupled from the hourly ingestion); this pipeline only applies migrations.
 
 ### - [ ] Feature 10: Monitoring & Alerting
@@ -177,3 +179,4 @@ A feature may only be marked `[x]` after the `definition-of-done` skill (`.claud
 * Refactor `deploy-development.yml` into a reusable workflow called once per environment, rather than duplicating it four times.
 * `development`/`test` deploy automatically; `staging`/`production` require manual approval (e.g. a GitHub Environments protection rule) before the deployment job runs.
 * Provision the per-environment GitHub Environments, secrets and Azure federated credentials/role assignments each deployment needs.
+* Per environment, have the SQL admin run the pipeline's one-time `db_owner` grant (`terraform/modules/sql/README.md`) and set `dwh_sync_enabled = true` once its pipeline applies the migrations (Feature 9 does this for `development`).

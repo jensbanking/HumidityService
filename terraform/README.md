@@ -48,9 +48,9 @@ Two layers:
    `terraform.tfvars` (see `terraform.tfvars.example`), in CI from the `LOCATIONS` secret. Change
    locations there.
 
-3. After `apply`, follow `modules/sql/README.md` to grant the Function App's managed identity a
-   contained database user (skipped by default - `manage_database_user = false` - since it needs
-   network line-of-sight to the VNet-firewalled SQL server that a normal apply doesn't have).
+3. After the first `apply`, run the one-time `db_owner` grant for the environment's pipeline service
+   principal (`modules/sql/README.md`). The deploy pipeline then applies the migrations and creates
+   the Function App's database user on every deploy.
 
 ## CI/CD
 
@@ -58,20 +58,19 @@ Two layers:
   `terraform validate` (with `-backend=false`, so no Azure login) for `bootstrap` and all four
   environments.
 - `.github/workflows/deploy-development.yml` runs on push to `main`: `terraform plan`/`apply` for
-  `development`, then deploys the compiled Function App into the Function App this Terraform
-  provisions (the code itself isn't part of Terraform).
+  `development`, then applies the database migrations and the Function App's database user
+  (through a temporary firewall rule for the runner), then deploys the compiled Function App into
+  the Function App this Terraform provisions (the code itself isn't part of Terraform).
 - `bootstrap` is never applied by the pipeline - run it by hand as above.
 
 ## What's still open
 
 - **Other environments** - `test`, `staging` and `production` have Terraform but no deploy
   pipeline yet, so they're applied by hand if at all (Feature 12).
-- **Data warehouse sync** - `DwhSync__Enabled` is `false` (`dwh_sync_enabled` in
-  `modules/function-app`) until Feature 9 applies the migrations and creates the database user;
-  then set it to `true`.
-- **Database user** - `manage_database_user = false` in every environment, so the Function App's
-  managed identity still needs its contained database user created by hand (see
-  `modules/sql/README.md`); the pipeline can't reach the VNet-firewalled SQL server (Feature 9).
+- **Data warehouse in other environments** - the development pipeline applies the migrations and
+  creates the Function App's database user (Feature 9), so `dwh_sync_enabled = true` there. The
+  other environments keep it `false` until their pipeline exists and their pipeline service
+  principal has had its one-time `db_owner` grant (Feature 12, see `modules/sql/README.md`).
 
 ### CI/CD authentication
 

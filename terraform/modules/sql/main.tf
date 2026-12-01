@@ -1,6 +1,8 @@
 # Azure SQL Database for the data warehouse (Feature 7). Access is Managed-Identity-only:
 # SQL native authentication is disabled server-wide (azuread_authentication_only), and the
-# only network path in is the VNet the Function App integrates into (no public firewall rules).
+# standing network path in is the VNet the Function App integrates into. The deploy pipeline's
+# migrate job adds an IP firewall rule for its runner while it runs and always removes it again;
+# Terraform defines no IP rules.
 
 locals {
   # Serverless SKUs (e.g. "GP_S_Gen5_1") require min_capacity/auto_pause_delay_in_minutes to be
@@ -26,7 +28,9 @@ resource "azurerm_mssql_server" "this" {
 
   minimum_tls_version = "1.2"
 
-  # No public firewall rules are defined; the VNet rule below is the only allowed path in.
+  # Public access must stay enabled for IP firewall rules to work: Terraform defines none, and the
+  # deploy pipeline's temporary runner rule is the only one that should ever exist (besides an
+  # admin's own, added by hand for SSMS/Query editor and removed afterwards).
   public_network_access_enabled = true
 
   tags = var.tags
@@ -50,38 +54,4 @@ resource "azurerm_mssql_virtual_network_rule" "function_subnet" {
   name      = "vnet-rule-function-subnet"
   server_id = azurerm_mssql_server.this.id
   subnet_id = var.function_subnet_id
-}
-
-# Best-effort: creates the contained database user mapped to the Function App's managed
-# identity and grants it db_datareader/db_datawriter. See variables.tf for why this is
-# gated behind manage_database_user and modules/sql/README.md for the manual fallback.
-resource "null_resource" "function_identity_db_user" {
-  count = var.manage_database_user ? 1 : 0
-
-  triggers = {
-    server_fqdn = azurerm_mssql_server.this.fully_qualified_domain_name
-    database    = azurerm_mssql_database.this.name
-    identity    = var.function_identity_principal_id
-  }
-
-  provisioner "local-exec" {
-    interpreter = ["PowerShell", "-Command"]
-    command     = <<-EOT
-      $ErrorActionPreference = "Stop"
-      $sql = @"
-      IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'${var.function_identity_name}')
-      BEGIN
-          CREATE USER [${var.function_identity_name}] FROM EXTERNAL PROVIDER;
-      END
-      ALTER ROLE db_datareader ADD MEMBER [${var.function_identity_name}];
-      ALTER ROLE db_datawriter ADD MEMBER [${var.function_identity_name}];
-"@
-      Invoke-Sqlcmd -ServerInstance "${azurerm_mssql_server.this.fully_qualified_domain_name}" `
-        -Database "${azurerm_mssql_database.this.name}" `
-        -AccessToken (Get-AzAccessToken -ResourceUrl "https://database.windows.net/").Token `
-        -Query $sql
-    EOT
-  }
-
-  depends_on = [azurerm_mssql_virtual_network_rule.function_subnet]
 }

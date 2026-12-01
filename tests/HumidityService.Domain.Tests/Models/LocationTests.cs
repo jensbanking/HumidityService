@@ -84,6 +84,22 @@ public class LocationTests
         Assert.Contains($"'slug' '{slug}'", error);
     }
 
+    [Fact]
+    public void Validate_SlugAtMaxLength_ReturnsNoErrors()
+    {
+        Assert.Empty(new Location(new string('a', Location.MaxSlugLength), "gw-1", 56.1629, 10.2039).Validate());
+    }
+
+    [Fact]
+    public void Validate_SlugTooLong_ReportsIt()
+    {
+        var slug = new string('a', Location.MaxSlugLength + 1);
+
+        var error = Assert.Single(new Location(slug, "gw-1", 56.1629, 10.2039).Validate());
+
+        Assert.Contains($"at most {Location.MaxSlugLength}", error);
+    }
+
     [Theory]
     [InlineData(-90, -180)]
     [InlineData(90, 180)]

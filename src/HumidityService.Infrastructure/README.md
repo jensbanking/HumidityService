@@ -15,9 +15,14 @@ Contents:
   retries are turned off so it's the only retry layer.
 - `Configuration/` - options and parsing/validation of the `Locations` and `HumidityAlert`
   app settings.
+- `Persistence/Dwh/` - `HumidityDwhContext`, the EF Core star schema (`dwh` schema; see
+  "Data Warehouse Schema" in the root `Readme.md`): entities, `IEntityTypeConfiguration`s,
+  migrations, `HumidityDwhSqlServer` (SQL Server provider with EF Core's transient-failure retry)
+  and the design-time factory for `dotnet ef`. Reads `SqlConnectionString`, which in Azure is a Key
+  Vault reference to a connection string using `Authentication=Active Directory Managed Identity`.
 - `DependencyInjection/` - `AddHumidityInfrastructure`.
 
 Planned:
-- `HumidityDwhDbContext` (EF Core, star schema - Feature 7) with Managed Identity SQL access.
+- Loading the warehouse from the raw blobs (Feature 8) and migrations in CI/CD (Feature 9).
 - Dead-letter routing for unparseable source files (Feature 11).
 - OpenTelemetry configuration (a project-wide requirement in `claude.md`, not yet wired up).

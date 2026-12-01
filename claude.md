@@ -48,7 +48,7 @@
 
 - A single deployed environment supports **multiple locations** (e.g., multiple houses/devices), configured statically per environment — no dynamic discovery from the Danfoss API and no runtime location resolution.
 - Each location is defined as a static config entry containing:
-  - `slug` — a URL/path-safe identifier of lowercase letters `a-z`, digits and single hyphens between them (no spaces, `/`, `_` or `æøå`; e.g. `aarhus-house1`), unique across locations, used identically for both indoor and outdoor naming so readings can be correlated.
+  - `slug` — a URL/path-safe identifier of lowercase letters `a-z`, digits and single hyphens between them (no spaces, `/`, `_` or `æøå`; e.g. `aarhus-house1`), at most 100 characters, unique across locations, used identically for both indoor and outdoor naming so readings can be correlated.
   - `danfossGatewayId` — the Danfoss Ally gateway ID (from the `/ally/devices` response) identifying the location's house; no two locations may share a gateway.
   - `latitude` / `longitude` — the coordinate pair used for the Open-Meteo outdoor query (latitude -90..90, longitude -180..180).
   - `humidityThresholds` (optional) — per-room humidity alert limits keyed by room name, overriding the global default (see Feature 5).
@@ -79,7 +79,7 @@
 * Implement Polly retry policies for all **OAuth requests**.
 * Implement Polly retry policies for all **REST API requests**.
 * Implement Polly retry policies for all **Azure Blob Storage uploads**.
-* Implement Polly retry policies for all **Azure SQL Database calls**.
+* Retry all **Azure SQL Database calls** on transient failures. Deliberate exception to Polly: EF Core's built-in SQL Server retry (`EnableRetryOnFailure`, 5 attempts, max 30 s delay, in `HumidityDwhSqlServer`) is used instead, as it knows SQL Server's transient error numbers, covers a serverless database resuming from auto-pause, and works with EF's transactions.
 
 ---
 
@@ -137,7 +137,7 @@ A feature may only be marked `[x]` after the `definition-of-done` skill (`.claud
 * Take the outdoor values from the Open-Meteo response just fetched (`current.temperature_2m`, `current.relative_humidity_2m`), not by re-reading blob storage. If either value is `null` or missing in the response, treat the reading as unavailable (`Ude: ikke tilgængelig`), the same as a failed fetch.
 * Use one UTC timestamp for the whole run, so a location's indoor and outdoor blobs always land in the same `yyyy/MM/dd/HH` folder.
 
-### - [ ] Feature 7: Data Warehouse Design (EF Core)
+### - [x] Feature 7: Data Warehouse Design (EF Core)
 * Model a Relational Star Schema using Entity Framework Core code-first approach.
 * Implement a **Date Dimension** (`DimDate`).
 * Implement a **Time Dimension** (`DimTime`).

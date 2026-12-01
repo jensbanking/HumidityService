@@ -36,6 +36,7 @@ resource "azurerm_mssql_database" "this" {
   name           = "sqldb-${var.name_prefix}"
   server_id      = azurerm_mssql_server.this.id
   sku_name       = var.database_sku_name
+  collation      = var.database_collation
   zone_redundant = false
 
   min_capacity                = local.database_is_serverless ? var.serverless_min_capacity : null

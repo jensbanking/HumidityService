@@ -1,3 +1,4 @@
 {
-    "azureFunctions.projectSubpath": "src\\HumidityService.FunctionHost"
+    "azureFunctions.projectSubpath": "src\\HumidityService.FunctionHost",
+    "dotnet.defaultSolution": "HumidityService.sln"
 }

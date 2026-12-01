@@ -20,3 +20,10 @@ ALTER ROLE db_datawriter ADD MEMBER [<function-app-name>];
 
 `<function-app-name>` must match the Function App's name exactly - Azure SQL resolves
 `FROM EXTERNAL PROVIDER` users against Entra ID by that display name.
+
+## Database collation
+
+The database is created with `database_collation` (default `Danish_Norwegian_CI_AS`), so text in the
+data warehouse sorts and compares in Danish order. Azure SQL can't change a database's collation in
+place: changing the variable makes Terraform destroy and recreate the database, losing its data and
+the Function App's contained database user (recreate it as described above).

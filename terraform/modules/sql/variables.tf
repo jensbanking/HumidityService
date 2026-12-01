@@ -19,6 +19,12 @@ variable "database_sku_name" {
   default     = "GP_S_Gen5_1"
 }
 
+variable "database_collation" {
+  description = "Default collation of the database: Danish, so text sorts and compares in Danish order. Changing it destroys and recreates the database (all data is lost)."
+  type        = string
+  default     = "Danish_Norwegian_CI_AS"
+}
+
 variable "serverless_min_capacity" {
   description = "Minimum vCores when database_sku_name is a serverless (\"..._S_...\") SKU. Ignored for provisioned SKUs."
   type        = number

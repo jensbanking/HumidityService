@@ -24,6 +24,9 @@ public sealed record Location(
     double Longitude,
     IReadOnlyDictionary<string, double>? HumidityThresholds = null)
 {
+    /// <summary>The longest allowed <see cref="Slug"/>, so it fits blob names and the data warehouse.</summary>
+    public const int MaxSlugLength = 100;
+
     // The slug is a blob path segment and part of file names, so it is kept to a-z, 0-9 and inner hyphens.
     private static readonly Regex SlugPattern = new("^[a-z0-9]+(-[a-z0-9]+)*$", RegexOptions.CultureInvariant);
 
@@ -54,7 +57,8 @@ public sealed record Location(
         string.Equals(first.Trim(), second.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Checks the location against the configuration rules: a slug in the <see cref="Slug"/> format and a
+    /// Checks the location against the configuration rules: a slug in the <see cref="Slug"/> format (at most
+    /// <see cref="MaxSlugLength"/> characters) and a
     /// gateway id are required, latitude and longitude must be valid coordinates, and every humidity limit must
     /// be valid (<see cref="HumidityThreshold.IsValid"/>) and set at most once per room.
     /// </summary>
@@ -71,6 +75,10 @@ public sealed record Location(
         else if (!SlugPattern.IsMatch(Slug))
         {
             errors.Add($"'slug' '{Slug}' may only contain lowercase letters a-z, digits and single hyphens between them (e.g. 'aarhus-house1').");
+        }
+        else if (Slug.Length > MaxSlugLength)
+        {
+            errors.Add($"'slug' '{Slug}' is {Slug.Length} characters; at most {MaxSlugLength} are allowed.");
         }
 
         if (string.IsNullOrWhiteSpace(DanfossGatewayId))

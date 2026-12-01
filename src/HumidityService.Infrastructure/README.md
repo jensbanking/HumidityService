@@ -26,6 +26,5 @@ Contents:
 - `DependencyInjection/` - `AddHumidityInfrastructure`.
 
 Planned:
-- Migrations in CI/CD (Feature 9).
 - Dead-letter routing for unparseable source files (Feature 11).
 - OpenTelemetry configuration (a project-wide requirement in `claude.md`, not yet wired up).

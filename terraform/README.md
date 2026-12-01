@@ -66,12 +66,10 @@ Two layers:
 
 - **Other environments** - `test`, `staging` and `production` have Terraform but no deploy
   pipeline yet, so they're applied by hand if at all (Feature 12).
-- **Data warehouse sync** - `DwhSync__Enabled` is `false` (`dwh_sync_enabled` in
-  `modules/function-app`) until Feature 9 applies the migrations and creates the database user;
-  then set it to `true`.
-- **Database user** - `manage_database_user = false` in every environment, so the Function App's
-  managed identity still needs its contained database user created by hand (see
-  `modules/sql/README.md`); the pipeline can't reach the VNet-firewalled SQL server (Feature 9).
+- **Data warehouse in other environments** - the development pipeline applies the migrations and
+  creates the Function App's database user (Feature 9), so `dwh_sync_enabled = true` there. The
+  other environments keep it `false` until their pipeline exists and their pipeline service
+  principal has had its one-time `db_owner` grant (Feature 12, see `modules/sql/README.md`).
 
 ### CI/CD authentication
 

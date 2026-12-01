@@ -51,18 +51,15 @@ module "storage" {
 module "sql" {
   source = "../sql"
 
-  name_prefix                    = local.name_prefix
-  resource_group_name            = azurerm_resource_group.this.name
-  location                       = azurerm_resource_group.this.location
-  database_sku_name              = var.database_sku_name
-  aad_admin_login_name           = var.sql_aad_admin_login_name
-  aad_admin_object_id            = var.sql_aad_admin_object_id
-  tenant_id                      = var.tenant_id
-  function_subnet_id             = module.networking.function_subnet_id
-  function_identity_principal_id = module.function_app.principal_id
-  function_identity_name         = module.function_app.function_app_name
-  manage_database_user           = var.manage_database_user
-  tags                           = var.tags
+  name_prefix          = local.name_prefix
+  resource_group_name  = azurerm_resource_group.this.name
+  location             = azurerm_resource_group.this.location
+  database_sku_name    = var.database_sku_name
+  aad_admin_login_name = var.sql_aad_admin_login_name
+  aad_admin_object_id  = var.sql_aad_admin_object_id
+  tenant_id            = var.tenant_id
+  function_subnet_id   = module.networking.function_subnet_id
+  tags                 = var.tags
 }
 
 module "communication" {
@@ -120,6 +117,8 @@ module "function_app" {
   humidity_alert_sender_address            = module.communication.sender_address
   communication_services_endpoint          = module.communication.endpoint
   app_insights_connection_string           = azurerm_application_insights.this.connection_string
+
+  dwh_sync_enabled = var.dwh_sync_enabled
 
   tags = var.tags
 }

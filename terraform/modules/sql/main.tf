@@ -51,37 +51,3 @@ resource "azurerm_mssql_virtual_network_rule" "function_subnet" {
   server_id = azurerm_mssql_server.this.id
   subnet_id = var.function_subnet_id
 }
-
-# Best-effort: creates the contained database user mapped to the Function App's managed
-# identity and grants it db_datareader/db_datawriter. See variables.tf for why this is
-# gated behind manage_database_user and modules/sql/README.md for the manual fallback.
-resource "null_resource" "function_identity_db_user" {
-  count = var.manage_database_user ? 1 : 0
-
-  triggers = {
-    server_fqdn = azurerm_mssql_server.this.fully_qualified_domain_name
-    database    = azurerm_mssql_database.this.name
-    identity    = var.function_identity_principal_id
-  }
-
-  provisioner "local-exec" {
-    interpreter = ["PowerShell", "-Command"]
-    command     = <<-EOT
-      $ErrorActionPreference = "Stop"
-      $sql = @"
-      IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'${var.function_identity_name}')
-      BEGIN
-          CREATE USER [${var.function_identity_name}] FROM EXTERNAL PROVIDER;
-      END
-      ALTER ROLE db_datareader ADD MEMBER [${var.function_identity_name}];
-      ALTER ROLE db_datawriter ADD MEMBER [${var.function_identity_name}];
-"@
-      Invoke-Sqlcmd -ServerInstance "${azurerm_mssql_server.this.fully_qualified_domain_name}" `
-        -Database "${azurerm_mssql_database.this.name}" `
-        -AccessToken (Get-AzAccessToken -ResourceUrl "https://database.windows.net/").Token `
-        -Query $sql
-    EOT
-  }
-
-  depends_on = [azurerm_mssql_virtual_network_rule.function_subnet]
-}

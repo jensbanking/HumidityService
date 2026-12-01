@@ -9,7 +9,6 @@ module "environment" {
 
   function_app_sku_name = "FC1"
   database_sku_name     = "GP_S_Gen5_1" # serverless: cheapest option, fine for a non-production environment
-  manage_database_user  = false         # see modules/sql/README.md for the manual fallback
 
   tenant_id                = var.tenant_id
   sql_aad_admin_login_name = var.sql_aad_admin_login_name
@@ -27,6 +26,9 @@ module "environment" {
   humidity_alert_recipients = var.humidity_alert_recipients
 
   locations = var.locations
+
+  # The deploy pipeline applies the migrations and creates the database user (Feature 9).
+  dwh_sync_enabled = true
 
   tags = {
     project     = "HumidityService"

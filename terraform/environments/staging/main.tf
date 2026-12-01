@@ -9,7 +9,6 @@ module "environment" {
 
   function_app_sku_name = "FC1"
   database_sku_name     = "GP_S_Gen5_1" # serverless; bump to a provisioned SKU if staging needs to mirror production load
-  manage_database_user  = false         # see modules/sql/README.md for the manual fallback
 
   tenant_id                = var.tenant_id
   sql_aad_admin_login_name = var.sql_aad_admin_login_name

@@ -79,7 +79,7 @@
 * Implement Polly retry policies for all **OAuth requests**.
 * Implement Polly retry policies for all **REST API requests**.
 * Implement Polly retry policies for all **Azure Blob Storage uploads**.
-* Implement Polly retry policies for all **Azure SQL Database calls**.
+* Retry all **Azure SQL Database calls** on transient failures. Deliberate exception to Polly: EF Core's built-in SQL Server retry (`EnableRetryOnFailure`, 5 attempts, max 30 s delay, in `HumidityDwhSqlServer`) is used instead, as it knows SQL Server's transient error numbers, covers a serverless database resuming from auto-pause, and works with EF's transactions.
 
 ---
 

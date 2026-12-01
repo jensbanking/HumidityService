@@ -84,6 +84,10 @@ namespace HumidityService.Infrastructure.Persistence.Dwh.Migrations
                         .HasColumnType("varchar(100)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<string>("DeviceType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<bool>("IsLocationLevel")
                         .HasColumnType("bit");
 

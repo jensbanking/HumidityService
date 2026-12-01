@@ -33,7 +33,29 @@ jobs:
 
       - run: dotnet build HumidityService.sln --configuration Release --no-restore
 
+      # A throwaway SQL Server for the data warehouse integration tests (EfClimateWarehouseTests). The sa
+      # password is generated per run, so no secret lives in the repository.
+      - name: Start SQL Server
+        run: |
+          password="Aa1!$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          docker run -d --name sql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=$password" -p 1433:1433 \
+            mcr.microsoft.com/mssql/server:2022-latest
+          for i in $(seq 1 60); do
+            if docker exec sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$password" -Q "SELECT 1" > /dev/null 2>&1; then
+              echo "SQL Server is ready."
+              echo "DWH_TEST_SQL=Server=localhost,1433;User ID=sa;Password=$password;TrustServerCertificate=True;" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs sql
+          echo "::error::SQL Server did not start."
+          exit 1
+
       - name: Test with coverage
+        env:
+          DWH_TEST_SQL_REQUIRED: "true"
         run: >
           dotnet test HumidityService.sln --configuration Release --no-build
           --collect:"XPlat Code Coverage" --results-directory ./coverage

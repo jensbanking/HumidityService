@@ -16,6 +16,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IClimateIngestionService, ClimateIngestionService>();
         services.AddScoped<IOutdoorClimateIngestionService, OutdoorClimateIngestionService>();
         services.AddScoped<IHumidityAlertService, HumidityAlertService>();
+        services.AddScoped<IClimateWarehouseSyncService, ClimateWarehouseSyncService>();
         services.TryAddSingleton(TimeProvider.System);
 
         return services;

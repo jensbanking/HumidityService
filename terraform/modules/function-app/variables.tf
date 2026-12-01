@@ -130,3 +130,20 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "dwh_sync_enabled" {
+  description = "Whether the daily data warehouse sync (DwhSync__Enabled) loads blobs into Azure SQL. Keep false until the database has its schema and the Function App's database user (Feature 9)."
+  type        = bool
+  default     = false
+}
+
+variable "dwh_sync_catch_up_days" {
+  description = "How many days before today the daily data warehouse sync looks back for hours that aren't loaded yet (DwhSync__CatchUpDays)."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.dwh_sync_catch_up_days >= 0 && var.dwh_sync_catch_up_days < 366 && floor(var.dwh_sync_catch_up_days) == var.dwh_sync_catch_up_days
+    error_message = "dwh_sync_catch_up_days must be a whole number from 0 to 365."
+  }
+}

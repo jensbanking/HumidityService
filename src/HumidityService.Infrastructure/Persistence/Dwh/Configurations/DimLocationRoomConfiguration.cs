@@ -1,3 +1,4 @@
+using HumidityService.Domain.Models;
 using HumidityService.Infrastructure.Persistence.Dwh.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -14,6 +15,12 @@ public sealed class DimLocationRoomConfiguration : IEntityTypeConfiguration<DimL
     /// <summary>Name of the check constraint tying <see cref="DimLocationRoom.IsLocationLevel"/> to the device and room columns.</summary>
     public const string LevelCheckConstraintName = "CK_DimLocationRoom_Level";
 
+    /// <summary>
+    /// Binary collation for <see cref="DimLocationRoom.DanfossDeviceId"/>: Danfoss device ids are mixed-case, and
+    /// the database's default case-insensitive collation would treat ids differing only in case as one room.
+    /// </summary>
+    public const string DeviceIdCollation = "Latin1_General_100_BIN2";
+
     /// <inheritdoc />
     public void Configure(EntityTypeBuilder<DimLocationRoom> builder)
     {
@@ -26,8 +33,8 @@ public sealed class DimLocationRoomConfiguration : IEntityTypeConfiguration<DimL
         builder.Property(l => l.LocationRoomKey).UseIdentityColumn();
 
         // Slugs are a-z, 0-9 and hyphens (Location.Validate); room names come from the Danfoss app.
-        builder.Property(l => l.LocationSlug).HasMaxLength(100).IsUnicode(false).IsRequired();
-        builder.Property(l => l.DanfossDeviceId).HasMaxLength(100).IsUnicode(false);
+        builder.Property(l => l.LocationSlug).HasMaxLength(Location.MaxSlugLength).IsUnicode(false).IsRequired();
+        builder.Property(l => l.DanfossDeviceId).HasMaxLength(100).IsUnicode(false).UseCollation(DeviceIdCollation);
         builder.Property(l => l.RoomName).HasMaxLength(200);
 
         builder.HasIndex(l => new { l.LocationSlug, l.DanfossDeviceId })

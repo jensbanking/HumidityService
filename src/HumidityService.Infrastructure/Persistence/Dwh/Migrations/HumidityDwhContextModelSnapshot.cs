@@ -81,7 +81,8 @@ namespace HumidityService.Infrastructure.Persistence.Dwh.Migrations
                     b.Property<string>("DanfossDeviceId")
                         .HasMaxLength(100)
                         .IsUnicode(false)
-                        .HasColumnType("varchar(100)");
+                        .HasColumnType("varchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
 
                     b.Property<bool>("IsLocationLevel")
                         .HasColumnType("bit");
@@ -334,7 +335,7 @@ namespace HumidityService.Infrastructure.Persistence.Dwh.Migrations
                     b.Property<decimal?>("TargetTemperatureCelsius")
                         .HasColumnType("decimal(4,1)");
 
-                    b.Property<decimal>("TemperatureCelsius")
+                    b.Property<decimal?>("TemperatureCelsius")
                         .HasColumnType("decimal(4,1)");
 
                     b.HasKey("DateKey", "TimeKey", "LocationRoomKey");

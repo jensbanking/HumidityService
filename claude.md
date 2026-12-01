@@ -48,7 +48,7 @@
 
 - A single deployed environment supports **multiple locations** (e.g., multiple houses/devices), configured statically per environment — no dynamic discovery from the Danfoss API and no runtime location resolution.
 - Each location is defined as a static config entry containing:
-  - `slug` — a URL/path-safe identifier of lowercase letters `a-z`, digits and single hyphens between them (no spaces, `/`, `_` or `æøå`; e.g. `aarhus-house1`), unique across locations, used identically for both indoor and outdoor naming so readings can be correlated.
+  - `slug` — a URL/path-safe identifier of lowercase letters `a-z`, digits and single hyphens between them (no spaces, `/`, `_` or `æøå`; e.g. `aarhus-house1`), at most 100 characters, unique across locations, used identically for both indoor and outdoor naming so readings can be correlated.
   - `danfossGatewayId` — the Danfoss Ally gateway ID (from the `/ally/devices` response) identifying the location's house; no two locations may share a gateway.
   - `latitude` / `longitude` — the coordinate pair used for the Open-Meteo outdoor query (latitude -90..90, longitude -180..180).
   - `humidityThresholds` (optional) — per-room humidity alert limits keyed by room name, overriding the global default (see Feature 5).

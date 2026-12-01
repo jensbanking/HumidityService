@@ -46,7 +46,7 @@ namespace HumidityService.Infrastructure.Persistence.Dwh.Migrations
                     LocationRoomKey = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     LocationSlug = table.Column<string>(type: "varchar(100)", unicode: false, maxLength: 100, nullable: false),
-                    DanfossDeviceId = table.Column<string>(type: "varchar(100)", unicode: false, maxLength: 100, nullable: true),
+                    DanfossDeviceId = table.Column<string>(type: "varchar(100)", unicode: false, maxLength: 100, nullable: true, collation: "Latin1_General_100_BIN2"),
                     RoomName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
                     IsLocationLevel = table.Column<bool>(type: "bit", nullable: false)
                 },
@@ -79,7 +79,7 @@ namespace HumidityService.Infrastructure.Persistence.Dwh.Migrations
                     DateKey = table.Column<int>(type: "int", nullable: false),
                     TimeKey = table.Column<byte>(type: "tinyint", nullable: false),
                     LocationRoomKey = table.Column<int>(type: "int", nullable: false),
-                    TemperatureCelsius = table.Column<decimal>(type: "decimal(4,1)", nullable: false),
+                    TemperatureCelsius = table.Column<decimal>(type: "decimal(4,1)", nullable: true),
                     HumidityPercent = table.Column<decimal>(type: "decimal(4,1)", nullable: true),
                     TargetTemperatureCelsius = table.Column<decimal>(type: "decimal(4,1)", nullable: true),
                     SourceBlobPath = table.Column<string>(type: "varchar(400)", unicode: false, maxLength: 400, nullable: false),

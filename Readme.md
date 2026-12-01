@@ -112,8 +112,8 @@ The Azure SQL Database holds a star schema in the `dwh` schema, modeled code-fir
 |---|---|---|---|
 | `DimDate` | one row per day | `DateKey` = `yyyyMMdd` | Danish month/day names, ISO week, weekend flag. Added by the ETL as data arrives. |
 | `DimTime` | one row per hour | `TimeKey` = hour 0-23 | Seeded by the migration; `DayPart` is `nat`/`morgen`/`dag`/`aften`. |
-| `DimLocationRoom` | one row per room, plus one location-level row per location | `LocationRoomKey` (identity) | A room is identified by location slug + Danfoss device id; a renamed room keeps its row and only `RoomName` changes (SCD type 1). The location-level row (no device, no room) is what outdoor readings point to. |
-| `FactIndoorClimateReading` | one row per room per hour | (`DateKey`, `TimeKey`, `LocationRoomKey`) | `TemperatureCelsius` (`temp_current`), `HumidityPercent` (`humidity_value`, null without a sensor), `TargetTemperatureCelsius` (`temp_set`), `SourceBlobPath`, `LoadedAtUtc`. |
+| `DimLocationRoom` | one row per room, plus one location-level row per location | `LocationRoomKey` (identity) | A room is identified by location slug + Danfoss device id (compared case-sensitively); a renamed room keeps its row and only `RoomName` changes (SCD type 1). The location-level row (no device, no room) is what outdoor readings point to. |
+| `FactIndoorClimateReading` | one row per room per hour | (`DateKey`, `TimeKey`, `LocationRoomKey`) | `TemperatureCelsius` (`temp_current`), `HumidityPercent` (`humidity_value`), `TargetTemperatureCelsius` (`temp_set`) - each null when the device doesn't report it (e.g. no humidity sensor) - plus `SourceBlobPath`, `LoadedAtUtc`. |
 | `FactOutdoorClimateReading` | one row per location per hour | (`DateKey`, `TimeKey`, `LocationRoomKey`) | `TemperatureCelsius` (`temperature_2m`), `HumidityPercent` (`relative_humidity_2m`), `SourceBlobPath`, `LoadedAtUtc`. |
 
 The fact keys make loads idempotent: reprocessing an hour updates its rows instead of adding new ones. Measures are `decimal(4,1)`; deleting a dimension row that facts point to is refused.

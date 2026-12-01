@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace HumidityService.Infrastructure.Persistence.Dwh.Migrations
 {
     [DbContext(typeof(HumidityDwhContext))]
-    [Migration("20261201153900_InitialDwhSchema")]
+    [Migration("20261201155251_InitialDwhSchema")]
     partial class InitialDwhSchema
     {
         /// <inheritdoc />
@@ -84,7 +84,8 @@ namespace HumidityService.Infrastructure.Persistence.Dwh.Migrations
                     b.Property<string>("DanfossDeviceId")
                         .HasMaxLength(100)
                         .IsUnicode(false)
-                        .HasColumnType("varchar(100)");
+                        .HasColumnType("varchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
 
                     b.Property<bool>("IsLocationLevel")
                         .HasColumnType("bit");
@@ -337,7 +338,7 @@ namespace HumidityService.Infrastructure.Persistence.Dwh.Migrations
                     b.Property<decimal?>("TargetTemperatureCelsius")
                         .HasColumnType("decimal(4,1)");
 
-                    b.Property<decimal>("TemperatureCelsius")
+                    b.Property<decimal?>("TemperatureCelsius")
                         .HasColumnType("decimal(4,1)");
 
                     b.HasKey("DateKey", "TimeKey", "LocationRoomKey");

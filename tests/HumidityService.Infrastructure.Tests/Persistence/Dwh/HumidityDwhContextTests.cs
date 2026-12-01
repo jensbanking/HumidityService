@@ -1,3 +1,4 @@
+using HumidityService.Domain.Models;
 using HumidityService.Infrastructure.DependencyInjection;
 using HumidityService.Infrastructure.Persistence.Dwh;
 using HumidityService.Infrastructure.Persistence.Dwh.Configurations;
@@ -98,12 +99,12 @@ public class HumidityDwhContextTests
     }
 
     [Fact]
-    public void IndoorFact_AllowsMissingHumidityAndTarget()
+    public void IndoorFact_AllowsMissingMeasures()
     {
         using var context = CreateContext();
         var entity = EntityType<FactIndoorClimateReading>(context);
 
-        Assert.False(entity.FindProperty(nameof(FactIndoorClimateReading.TemperatureCelsius))!.IsNullable);
+        Assert.True(entity.FindProperty(nameof(FactIndoorClimateReading.TemperatureCelsius))!.IsNullable);
         Assert.True(entity.FindProperty(nameof(FactIndoorClimateReading.HumidityPercent))!.IsNullable);
         Assert.True(entity.FindProperty(nameof(FactIndoorClimateReading.TargetTemperatureCelsius))!.IsNullable);
     }
@@ -125,6 +126,10 @@ public class HumidityDwhContextTests
         Assert.Equal("[IsLocationLevel] = 1", location.GetFilter());
 
         Assert.Contains(entity.GetCheckConstraints(), c => c.Name == DimLocationRoomConfiguration.LevelCheckConstraintName);
+        Assert.Equal(
+            DimLocationRoomConfiguration.DeviceIdCollation,
+            entity.FindProperty(nameof(DimLocationRoom.DanfossDeviceId))!.GetCollation());
+        Assert.Equal(Location.MaxSlugLength, entity.FindProperty(nameof(DimLocationRoom.LocationSlug))!.GetMaxLength());
     }
 
     [Fact]

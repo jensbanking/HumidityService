@@ -16,8 +16,8 @@ public class FactIndoorClimateReading
     /// <summary>The room (<see cref="DimLocationRoom.LocationRoomKey"/>).</summary>
     public int LocationRoomKey { get; set; }
 
-    /// <summary>Current temperature in degrees Celsius (Danfoss <c>temp_current</c>).</summary>
-    public decimal TemperatureCelsius { get; set; }
+    /// <summary>Current temperature in degrees Celsius (Danfoss <c>temp_current</c>); <c>null</c> when the device reports none.</summary>
+    public decimal? TemperatureCelsius { get; set; }
 
     /// <summary>Relative humidity in percent (Danfoss <c>humidity_value</c>); <c>null</c> for rooms without a humidity sensor.</summary>
     public decimal? HumidityPercent { get; set; }

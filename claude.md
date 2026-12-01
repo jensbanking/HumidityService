@@ -155,7 +155,7 @@ A feature may only be marked `[x]` after the `definition-of-done` skill (`.claud
 * `DwhSync__Enabled` (default `false`) gates the sync; it stays off in Azure until Feature 9 has created the schema and database user.
 * **Resolved decision (2026-12-01): daily sync.** Chaining the sync after ingestion would hit Azure SQL every hour, which works against the serverless database's auto-pause (Feature 3 sets `auto_pause_delay_in_minutes = 60`, Azure's minimum). It therefore runs once a day on its own schedule, so the database can sleep the rest of the day; data in the warehouse is up to a day old, while the blobs (and the humidity alert) stay hourly. No impact on the Feature 3 infrastructure.
 
-### - [ ] Feature 9: CI/CD Database Migration Pipeline
+### - [x] Feature 9: CI/CD Database Migration Pipeline
 * Extend the Feature 4 GitHub Actions pipeline to execute Entity Framework Core database migrations against target databases, once Feature 7 (Data Warehouse schema) and Feature 8 (ETL logic) exist.
 * Run `dotnet tool restore` before `dotnet ef` (the tool is pinned in `dotnet-tools.json`), and set `DwhSync__Enabled = true` (`dwh_sync_enabled`) once migrations have run.
 * Resolve the `manage_database_user = false` gap in the Terraform SQL module (see `terraform/README.md`, "What's still open") so the Function App's managed identity can authenticate to Azure SQL non-interactively.

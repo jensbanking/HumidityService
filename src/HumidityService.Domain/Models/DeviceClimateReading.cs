@@ -21,4 +21,14 @@ public sealed record DeviceClimateReading(
 {
     /// <summary>Whether the device reported at least one measurement; devices without any (e.g. a gateway) aren't stored.</summary>
     public bool HasMeasurements => TemperatureCelsius is not null || HumidityPercent is not null || TargetTemperatureCelsius is not null;
+
+    /// <summary>
+    /// Returns the reading with every implausible measurement (see <see cref="ClimateMeasurement"/>) set to <c>null</c>.
+    /// </summary>
+    public DeviceClimateReading WithoutImplausibleValues() => this with
+    {
+        TemperatureCelsius = TemperatureCelsius is { } t && ClimateMeasurement.IsPlausibleTemperature(t) ? t : null,
+        HumidityPercent = HumidityPercent is { } h && ClimateMeasurement.IsPlausibleHumidity(h) ? h : null,
+        TargetTemperatureCelsius = TargetTemperatureCelsius is { } s && ClimateMeasurement.IsPlausibleTemperature(s) ? s : null,
+    };
 }

@@ -29,7 +29,7 @@ public static class DanfossDeviceListParser
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var device in GetResultArray(document).EnumerateArray())
         {
-            if (device.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
+            if (device.ValueKind == JsonValueKind.Object && device.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
             {
                 ids.Add(id.GetString()!);
             }
@@ -48,7 +48,7 @@ public static class DanfossDeviceListParser
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var device in GetResultArray(document).EnumerateArray())
         {
-            if (device.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String &&
+            if (device.ValueKind == JsonValueKind.Object && device.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String &&
                 device.TryGetProperty("device_type", out var type) && type.ValueKind == JsonValueKind.String &&
                 type.GetString()!.Contains(GatewayDeviceType, StringComparison.OrdinalIgnoreCase))
             {
@@ -87,7 +87,7 @@ public static class DanfossDeviceListParser
                 writer.WriteStartArray(property.Name);
                 foreach (var device in property.Value.EnumerateArray())
                 {
-                    if (device.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && deviceIds.Contains(id.GetString()!))
+                    if (device.ValueKind == JsonValueKind.Object && device.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && deviceIds.Contains(id.GetString()!))
                     {
                         device.WriteTo(writer);
                     }
@@ -116,7 +116,8 @@ public static class DanfossDeviceListParser
         var readings = new List<RoomClimateReading>();
         foreach (var device in GetResultArray(document).EnumerateArray())
         {
-            if (!device.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
+            if (device.ValueKind != JsonValueKind.Object ||
+                !device.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
                 !device.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.Array)
             {
                 continue;
@@ -126,7 +127,8 @@ public static class DanfossDeviceListParser
             double? humidity = null;
             foreach (var entry in status.EnumerateArray())
             {
-                if (!entry.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.String ||
+                if (entry.ValueKind != JsonValueKind.Object ||
+                    !entry.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.String ||
                     !entry.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.Number)
                 {
                     continue;

@@ -81,7 +81,8 @@ Backfill or reload on demand (function key required in Azure; locally none):
 curl -X POST "https://<function-app>.azurewebsites.net/api/dwh-sync?from=2026-11-01&to=2026-11-30&location=aarhus-house1&code=<function-key>"
 ```
 
-`from` is required, `to` defaults to `from` (UTC days, `yyyy-MM-dd`), `location` defaults to all, and one request may span at most 366 days. It returns `{"Loaded":…,"Skipped":…,"Failed":…}`, 400 for bad arguments and 503 while the sync is disabled. An HTTP request in Azure times out after about 230 seconds (a week of one location took under a minute locally), so split long backfills into months.
+`from` is required, `to` defaults to `from` (UTC days, `yyyy-MM-dd`), and `location` defaults to all. One request may span at most 31 days, because an HTTP request in Azure times out after about 230 seconds (a week of one location took under a minute locally) - split longer backfills into months, one location at a time. It returns `{"Loaded":…,"Skipped":…,"Empty":…,"Failed":…}` (`Skipped` = already loaded, `Empty` = nothing to store), 400 for bad arguments and 503 while the sync is disabled.
+- **Implausible values** (temperature outside -60..100 °C, humidity outside 0..100 %, e.g. a sensor's error code) are dropped with a warning instead of being stored, so they can't block a day's load.
 
 
 ## Humidity Alerts

@@ -143,7 +143,7 @@ variable "dwh_sync_catch_up_days" {
   default     = 7
 
   validation {
-    condition     = var.dwh_sync_catch_up_days >= 0 && var.dwh_sync_catch_up_days < 366 && floor(var.dwh_sync_catch_up_days) == var.dwh_sync_catch_up_days
-    error_message = "dwh_sync_catch_up_days must be a whole number from 0 to 365."
+    condition     = var.dwh_sync_catch_up_days >= 0 && var.dwh_sync_catch_up_days <= 30 && floor(var.dwh_sync_catch_up_days) == var.dwh_sync_catch_up_days
+    error_message = "dwh_sync_catch_up_days must be a whole number from 0 to 30."
   }
 }

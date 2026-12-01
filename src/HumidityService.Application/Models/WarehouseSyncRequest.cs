@@ -15,8 +15,12 @@ namespace HumidityService.Application.Models;
 /// </param>
 public sealed record WarehouseSyncRequest(DateOnly FromUtc, DateOnly ToUtc, string? LocationSlug = null, bool Reprocess = false)
 {
-    /// <summary>The longest range one request may span, so a mistyped date can't start a scan of years of blobs.</summary>
-    public const int MaxDays = 366;
+    /// <summary>
+    /// The longest range one request may span: a month of one location loads well within the ~230 s an HTTP
+    /// request may take in Azure, and a mistyped date can't start a scan of years of blobs. Longer backfills
+    /// are split into several requests.
+    /// </summary>
+    public const int MaxDays = 31;
 
     /// <summary>
     /// Builds a request from text arguments, e.g. an HTTP query string: <paramref name="from"/> is required,

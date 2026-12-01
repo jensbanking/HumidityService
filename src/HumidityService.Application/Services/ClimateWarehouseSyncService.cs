@@ -10,13 +10,15 @@ namespace HumidityService.Application.Services;
 /// (blob paths start with the date), keeps the indoor and outdoor blobs of the requested locations, and
 /// loads every hour the warehouse doesn't have yet (or every hour, when reprocessing). Steps are isolated:
 /// a blob that can't be read, parsed or written is logged and skipped, and a failing location doesn't stop
-/// the others; once everything has been tried, the sync fails if anything did.
+/// the others; once everything has been tried, the sync fails if anything did. Implausible measurements
+/// (<see cref="ClimateMeasurement"/>) are dropped with a warning rather than stored. The warehouse is resolved
+/// lazily, so a disabled sync never needs a database connection.
 /// </summary>
 public sealed class ClimateWarehouseSyncService : IClimateWarehouseSyncService
 {
     private readonly ILocationProvider _locationProvider;
     private readonly IClimateBlobReader _blobReader;
-    private readonly IClimateWarehouse _warehouse;
+    private readonly Lazy<IClimateWarehouse> _warehouse;
     private readonly WarehouseSyncSettings _settings;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ClimateWarehouseSyncService> _logger;
@@ -25,7 +27,7 @@ public sealed class ClimateWarehouseSyncService : IClimateWarehouseSyncService
     public ClimateWarehouseSyncService(
         ILocationProvider locationProvider,
         IClimateBlobReader blobReader,
-        IClimateWarehouse warehouse,
+        Lazy<IClimateWarehouse> warehouse,
         WarehouseSyncSettings settings,
         TimeProvider timeProvider,
         ILogger<ClimateWarehouseSyncService> logger)
@@ -67,7 +69,7 @@ public sealed class ClimateWarehouseSyncService : IClimateWarehouseSyncService
         var failures = new List<Exception>();
         var blobsByLocation = await ListBlobsAsync(request, locations, failures, cancellationToken);
 
-        int loaded = 0, skipped = 0, failed = 0;
+        int loaded = 0, skipped = 0, empty = 0, failed = 0;
         var fromUtc = new DateTimeOffset(request.FromUtc.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         var toUtcExclusive = new DateTimeOffset(request.ToUtc.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
 
@@ -84,7 +86,7 @@ public sealed class ClimateWarehouseSyncService : IClimateWarehouseSyncService
             {
                 loadedHours = request.Reprocess
                     ? new LoadedHours(new HashSet<DateTimeOffset>(), new HashSet<DateTimeOffset>())
-                    : await _warehouse.GetLoadedHoursAsync(location.Slug, fromUtc, toUtcExclusive, cancellationToken);
+                    : await _warehouse.Value.GetLoadedHoursAsync(location.Slug, fromUtc, toUtcExclusive, cancellationToken);
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
@@ -111,7 +113,7 @@ public sealed class ClimateWarehouseSyncService : IClimateWarehouseSyncService
                     }
                     else
                     {
-                        skipped++;
+                        empty++;
                     }
                 }
                 catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
@@ -124,9 +126,10 @@ public sealed class ClimateWarehouseSyncService : IClimateWarehouseSyncService
         }
 
         _logger.LogInformation(
-            "Data warehouse sync finished: {Loaded} blob(s) loaded, {Skipped} skipped, {Failed} failed.",
+            "Data warehouse sync finished: {Loaded} blob(s) loaded, {Skipped} already loaded, {Empty} empty, {Failed} failed.",
             loaded,
             skipped,
+            empty,
             failed);
 
         if (failures.Count > 0)
@@ -135,7 +138,7 @@ public sealed class ClimateWarehouseSyncService : IClimateWarehouseSyncService
             throw new AggregateException($"Data warehouse sync had {failures.Count} failure(s); see the logged errors.", failures);
         }
 
-        return new WarehouseSyncResult(loaded, skipped, failed);
+        return new WarehouseSyncResult(loaded, skipped, empty, failed);
     }
 
     private IReadOnlyList<Location> SelectLocations(WarehouseSyncRequest request)
@@ -205,21 +208,21 @@ public sealed class ClimateWarehouseSyncService : IClimateWarehouseSyncService
         return blobsByLocation;
     }
 
-    // Returns false when the blob holds nothing to store (no device measurements, or no outdoor values).
+    // Returns false when the blob holds nothing to store (no plausible device measurements, or no plausible outdoor values).
     private async Task<bool> LoadAsync(LocationHourBlob blob, CancellationToken cancellationToken)
     {
         var json = await _blobReader.ReadAsync(blob.Path, cancellationToken);
 
         if (blob.BlobType == LocationBlobType.Indoor)
         {
-            var readings = DanfossDeviceListParser.GetDeviceReadings(json);
+            var readings = DropImplausibleValues(DanfossDeviceListParser.GetDeviceReadings(json), blob.Path);
             if (readings.Count == 0)
             {
                 _logger.LogWarning("Blob {BlobPath} has no device measurements; nothing was loaded.", blob.Path);
                 return false;
             }
 
-            await _warehouse.UpsertIndoorAsync(blob.LocationSlug, blob.HourUtc, readings, blob.Path, cancellationToken);
+            await _warehouse.Value.UpsertIndoorAsync(blob.LocationSlug, blob.HourUtc, readings, blob.Path, cancellationToken);
             return true;
         }
 
@@ -230,7 +233,46 @@ public sealed class ClimateWarehouseSyncService : IClimateWarehouseSyncService
             return false;
         }
 
-        await _warehouse.UpsertOutdoorAsync(blob.LocationSlug, blob.HourUtc, reading, blob.Path, cancellationToken);
+        if (!reading.IsPlausible)
+        {
+            _logger.LogWarning(
+                "Blob {BlobPath} has an implausible outdoor reading ({TemperatureCelsius} °C, {HumidityPercent} %); nothing was loaded.",
+                blob.Path,
+                reading.TemperatureCelsius,
+                reading.HumidityPercent);
+            return false;
+        }
+
+        await _warehouse.Value.UpsertOutdoorAsync(blob.LocationSlug, blob.HourUtc, reading, blob.Path, cancellationToken);
         return true;
+    }
+
+    // A device's implausible values (e.g. an error sentinel) are dropped and logged; a device left with no
+    // measurement at all is left out.
+    private List<DeviceClimateReading> DropImplausibleValues(IReadOnlyList<DeviceClimateReading> readings, string blobPath)
+    {
+        var kept = new List<DeviceClimateReading>();
+        foreach (var reading in readings)
+        {
+            var plausible = reading.WithoutImplausibleValues();
+            if (plausible != reading)
+            {
+                _logger.LogWarning(
+                    "Blob {BlobPath}: device {DeviceId} ({DeviceName}) reported implausible values (temperature {TemperatureCelsius}, humidity {HumidityPercent}, target {TargetTemperatureCelsius}); they were not loaded.",
+                    blobPath,
+                    reading.DeviceId,
+                    reading.Name,
+                    reading.TemperatureCelsius,
+                    reading.HumidityPercent,
+                    reading.TargetTemperatureCelsius);
+            }
+
+            if (plausible.HasMeasurements)
+            {
+                kept.Add(plausible);
+            }
+        }
+
+        return kept;
     }
 }

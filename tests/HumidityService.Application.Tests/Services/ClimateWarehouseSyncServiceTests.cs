@@ -25,6 +25,7 @@ public class ClimateWarehouseSyncServiceTests
     private readonly IClimateWarehouse _warehouse = Substitute.For<IClimateWarehouse>();
     private readonly TimeProvider _timeProvider = Substitute.For<TimeProvider>();
     private readonly ILogger<ClimateWarehouseSyncService> _logger = Substitute.For<ILogger<ClimateWarehouseSyncService>>();
+    private bool _warehouseResolved;
 
     public ClimateWarehouseSyncServiceTests()
     {
@@ -38,7 +39,7 @@ public class ClimateWarehouseSyncServiceTests
     }
 
     private ClimateWarehouseSyncService CreateSut(bool enabled = true, int catchUpDays = 7) =>
-        new(_locationProvider, _blobReader, _warehouse, new WarehouseSyncSettings(enabled, catchUpDays), _timeProvider, _logger);
+        new(_locationProvider, _blobReader, new Lazy<IClimateWarehouse>(() => { _warehouseResolved = true; return _warehouse; }), new WarehouseSyncSettings(enabled, catchUpDays), _timeProvider, _logger);
 
     private static LoadedHours NoneLoaded() => new(new HashSet<DateTimeOffset>(), new HashSet<DateTimeOffset>());
 
@@ -54,6 +55,7 @@ public class ClimateWarehouseSyncServiceTests
         var result = await CreateSut(enabled: false).SyncAsync(new WarehouseSyncRequest(Day, Day), CancellationToken.None);
 
         Assert.Null(result);
+        Assert.False(_warehouseResolved);
         await _blobReader.DidNotReceiveWithAnyArgs().ListDayAsync(default, default);
         await _warehouse.DidNotReceiveWithAnyArgs().GetLoadedHoursAsync(default!, default, default, default);
     }
@@ -71,7 +73,7 @@ public class ClimateWarehouseSyncServiceTests
 
         var result = await CreateSut().SyncAsync(new WarehouseSyncRequest(Day, Day), CancellationToken.None);
 
-        Assert.Equal(new WarehouseSyncResult(2, 0, 0), result);
+        Assert.Equal(new WarehouseSyncResult(2, 0, 0, 0), result);
         await _warehouse.Received(1).UpsertIndoorAsync(
             "aarhus-house1",
             Hour14,
@@ -100,7 +102,7 @@ public class ClimateWarehouseSyncServiceTests
 
         var result = await CreateSut().SyncAsync(new WarehouseSyncRequest(Day, Day), CancellationToken.None);
 
-        Assert.Equal(new WarehouseSyncResult(2, 1, 0), result);
+        Assert.Equal(new WarehouseSyncResult(2, 1, 0, 0), result);
         await _warehouse.DidNotReceive().UpsertIndoorAsync("aarhus-house1", Hour14, Arg.Any<IReadOnlyList<DeviceClimateReading>>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
         await _warehouse.Received(1).UpsertIndoorAsync("aarhus-house1", Hour15, Arg.Any<IReadOnlyList<DeviceClimateReading>>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
         await _warehouse.Received(1).UpsertOutdoorAsync("aarhus-house1", Hour14, Arg.Any<OutdoorClimateReading>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
@@ -113,7 +115,7 @@ public class ClimateWarehouseSyncServiceTests
 
         var result = await CreateSut().SyncAsync(new WarehouseSyncRequest(Day, Day, Reprocess: true), CancellationToken.None);
 
-        Assert.Equal(new WarehouseSyncResult(1, 0, 0), result);
+        Assert.Equal(new WarehouseSyncResult(1, 0, 0, 0), result);
         await _warehouse.DidNotReceiveWithAnyArgs().GetLoadedHoursAsync(default!, default, default, default);
     }
 
@@ -124,7 +126,7 @@ public class ClimateWarehouseSyncServiceTests
 
         var result = await CreateSut().SyncAsync(new WarehouseSyncRequest(Day, Day, "odense-house2"), CancellationToken.None);
 
-        Assert.Equal(new WarehouseSyncResult(1, 0, 0), result);
+        Assert.Equal(new WarehouseSyncResult(1, 0, 0, 0), result);
         await _warehouse.Received(1).UpsertIndoorAsync("odense-house2", Hour14, Arg.Any<IReadOnlyList<DeviceClimateReading>>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
         await _warehouse.DidNotReceive().UpsertIndoorAsync("aarhus-house1", Arg.Any<DateTimeOffset>(), Arg.Any<IReadOnlyList<DeviceClimateReading>>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
@@ -170,7 +172,7 @@ public class ClimateWarehouseSyncServiceTests
     {
         var result = await CreateSut().SyncAsync(new WarehouseSyncRequest(Day, Day.AddDays(WarehouseSyncRequest.MaxDays - 1)), CancellationToken.None);
 
-        Assert.Equal(new WarehouseSyncResult(0, 0, 0), result);
+        Assert.Equal(new WarehouseSyncResult(0, 0, 0, 0), result);
     }
 
     [Fact]
@@ -239,8 +241,43 @@ public class ClimateWarehouseSyncServiceTests
 
         var result = await CreateSut().SyncAsync(new WarehouseSyncRequest(Day, Day), CancellationToken.None);
 
-        Assert.Equal(new WarehouseSyncResult(0, 2, 0), result);
+        Assert.Equal(new WarehouseSyncResult(0, 0, 2, 0), result);
         await _warehouse.DidNotReceiveWithAnyArgs().UpsertIndoorAsync(default!, default, default!, default!, default);
+        await _warehouse.DidNotReceiveWithAnyArgs().UpsertOutdoorAsync(default!, default, default!, default!, default);
+    }
+
+    [Fact]
+    public async Task SyncAsync_ImplausibleDeviceValues_AreDroppedAndOtherValuesLoaded()
+    {
+        GivenBlobsOn(Day, Path(House1, LocationBlobType.Indoor, Hour14));
+        _blobReader.ReadAsync(Path(House1, LocationBlobType.Indoor, Hour14), Arg.Any<CancellationToken>()).Returns("""
+            {"result":[
+              {"id":"s1","name":"Kælder","status":[{"code":"temp_current","value":32767},{"code":"humidity_value","value":815}]},
+              {"id":"s2","name":"Loft","status":[{"code":"temp_current","value":32767}]}
+            ]}
+            """);
+
+        var result = await CreateSut().SyncAsync(new WarehouseSyncRequest(Day, Day), CancellationToken.None);
+
+        Assert.Equal(new WarehouseSyncResult(1, 0, 0, 0), result);
+        await _warehouse.Received(1).UpsertIndoorAsync(
+            "aarhus-house1",
+            Hour14,
+            Arg.Is<IReadOnlyList<DeviceClimateReading>>(r => r.Single() == new DeviceClimateReading("s1", "Kælder", null, null, 81.5, null)),
+            Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SyncAsync_ImplausibleOutdoorReading_IsEmptyNotLoaded()
+    {
+        GivenBlobsOn(Day, Path(House1, LocationBlobType.Outdoor, Hour14));
+        _blobReader.ReadAsync(Path(House1, LocationBlobType.Outdoor, Hour14), Arg.Any<CancellationToken>())
+            .Returns("{\"current\":{\"temperature_2m\":8.3,\"relative_humidity_2m\":140}}");
+
+        var result = await CreateSut().SyncAsync(new WarehouseSyncRequest(Day, Day), CancellationToken.None);
+
+        Assert.Equal(new WarehouseSyncResult(0, 0, 1, 0), result);
         await _warehouse.DidNotReceiveWithAnyArgs().UpsertOutdoorAsync(default!, default, default!, default!, default);
     }
 

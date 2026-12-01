@@ -30,7 +30,7 @@ public class ConfigurationWarehouseSyncSettingsTests
     [InlineData("DwhSync:Enabled", "yes")]
     [InlineData("DwhSync:CatchUpDays", "-1")]
     [InlineData("DwhSync:CatchUpDays", "1.5")]
-    [InlineData("DwhSync:CatchUpDays", "366")]
+    [InlineData("DwhSync:CatchUpDays", "31")]
     public void Create_MalformedValue_Throws(string key, string value)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => ConfigurationWarehouseSyncSettings.Create(Config(new() { [key] = value })));

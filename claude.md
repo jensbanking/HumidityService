@@ -124,7 +124,7 @@ A feature may only be marked `[x]` after the `definition-of-done` skill (`.claud
 * Right after each location's indoor extract (its own devices, see Feature 1) is persisted (hourly), check the humidity of every room with a humidity sensor (`humidity_value`, scaled by 10 like `temp_current`).
 * A room alerts when its humidity is `>=` its limit: a global default (`70` %), or an optional per-room override (`humidityThresholds` in the location config, keyed case-insensitively by Danfoss room name).
 * Send at most one email per location per day (`Europe/Copenhagen`) via **Azure Communication Services (ACS) Email** to a configurable recipient list; persist the last-sent date so the limit survives restarts.
-* Subject `Fugtigheds alarm fra {location}`; body starts `Fugtighedsmålinger for {location} {Danish date and time}`, then a table (`Rum`, `Temp`, `Fugt %`) of all rooms with a humidity sensor, rooms over their limit in **bold red**.
+* Subject `Fugtigheds alarm fra {location}`; body starts `Fugtighedsmålinger for {location}` with the Danish date and time on the next line (moved there by Feature 6, which also adds the outdoor reading), then a table (`Rum`, `Temp`, `Fugt %`) of all rooms with a humidity sensor, rooms over their limit in **bold red**.
 * An alert failure is logged and never affects persisted data or the other locations.
 * Managed Identity to ACS, Polly retry on send; Terraform provisions ACS, its email domain and the `HumidityAlert__*` / `CommunicationServices__Endpoint` app settings.
 

@@ -21,6 +21,12 @@ public sealed class DimLocationRoomConfiguration : IEntityTypeConfiguration<DimL
     /// </summary>
     public const string DeviceIdCollation = "Latin1_General_100_BIN2";
 
+    /// <summary>
+    /// Danish collation for <see cref="DimLocationRoom.RoomName"/>, so room names sort in Danish order
+    /// (... x, y, z, æ, ø, å). Note that it treats "aa" as "å".
+    /// </summary>
+    public const string RoomNameCollation = "Danish_Norwegian_CI_AS";
+
     /// <inheritdoc />
     public void Configure(EntityTypeBuilder<DimLocationRoom> builder)
     {
@@ -35,7 +41,7 @@ public sealed class DimLocationRoomConfiguration : IEntityTypeConfiguration<DimL
         // Slugs are a-z, 0-9 and hyphens (Location.Validate); room names come from the Danfoss app.
         builder.Property(l => l.LocationSlug).HasMaxLength(Location.MaxSlugLength).IsUnicode(false).IsRequired();
         builder.Property(l => l.DanfossDeviceId).HasMaxLength(100).IsUnicode(false).UseCollation(DeviceIdCollation);
-        builder.Property(l => l.RoomName).HasMaxLength(200);
+        builder.Property(l => l.RoomName).HasMaxLength(200).UseCollation(RoomNameCollation);
 
         builder.HasIndex(l => new { l.LocationSlug, l.DanfossDeviceId })
             .IsUnique()

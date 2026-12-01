@@ -95,7 +95,8 @@ namespace HumidityService.Infrastructure.Persistence.Dwh.Migrations
 
                     b.Property<string>("RoomName")
                         .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Danish_Norwegian_CI_AS");
 
                     b.HasKey("LocationRoomKey");
 

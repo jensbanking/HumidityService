@@ -129,6 +129,9 @@ public class HumidityDwhContextTests
         Assert.Equal(
             DimLocationRoomConfiguration.DeviceIdCollation,
             entity.FindProperty(nameof(DimLocationRoom.DanfossDeviceId))!.GetCollation());
+        Assert.Equal(
+            DimLocationRoomConfiguration.RoomNameCollation,
+            entity.FindProperty(nameof(DimLocationRoom.RoomName))!.GetCollation());
         Assert.Equal(Location.MaxSlugLength, entity.FindProperty(nameof(DimLocationRoom.LocationSlug))!.GetMaxLength());
     }
 

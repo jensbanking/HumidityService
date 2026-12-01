@@ -112,7 +112,7 @@ The Azure SQL Database holds a star schema in the `dwh` schema, modeled code-fir
 |---|---|---|---|
 | `DimDate` | one row per day | `DateKey` = `yyyyMMdd` | Danish month/day names, ISO week, weekend flag. Added by the ETL as data arrives. |
 | `DimTime` | one row per hour | `TimeKey` = hour 0-23 | Seeded by the migration; `DayPart` is `nat`/`morgen`/`dag`/`aften`. |
-| `DimLocationRoom` | one row per room, plus one location-level row per location | `LocationRoomKey` (identity) | A room is identified by location slug + Danfoss device id (compared case-sensitively); a renamed room keeps its row and only `RoomName` changes (SCD type 1). The location-level row (no device, no room) is what outdoor readings point to. |
+| `DimLocationRoom` | one row per room, plus one location-level row per location | `LocationRoomKey` (identity) | A room is identified by location slug + Danfoss device id (compared case-sensitively); a renamed room keeps its row and only `RoomName` changes (SCD type 1). `RoomName` uses the `Danish_Norwegian_CI_AS` collation, so rooms sort in Danish order (æ, ø, å last). The location-level row (no device, no room) is what outdoor readings point to. |
 | `FactIndoorClimateReading` | one row per room per hour | (`DateKey`, `TimeKey`, `LocationRoomKey`) | `TemperatureCelsius` (`temp_current`), `HumidityPercent` (`humidity_value`), `TargetTemperatureCelsius` (`temp_set`) - each null when the device doesn't report it (e.g. no humidity sensor) - plus `SourceBlobPath`, `LoadedAtUtc`. |
 | `FactOutdoorClimateReading` | one row per location per hour | (`DateKey`, `TimeKey`, `LocationRoomKey`) | `TemperatureCelsius` (`temperature_2m`), `HumidityPercent` (`relative_humidity_2m`), `SourceBlobPath`, `LoadedAtUtc`. |
 

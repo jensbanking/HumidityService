@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace HumidityService.Infrastructure.Persistence.Dwh.Migrations
 {
     [DbContext(typeof(HumidityDwhContext))]
-    [Migration("20261201155251_InitialDwhSchema")]
+    [Migration("20261201161347_InitialDwhSchema")]
     partial class InitialDwhSchema
     {
         /// <inheritdoc />
@@ -98,7 +98,8 @@ namespace HumidityService.Infrastructure.Persistence.Dwh.Migrations
 
                     b.Property<string>("RoomName")
                         .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Danish_Norwegian_CI_AS");
 
                     b.HasKey("LocationRoomKey");
 

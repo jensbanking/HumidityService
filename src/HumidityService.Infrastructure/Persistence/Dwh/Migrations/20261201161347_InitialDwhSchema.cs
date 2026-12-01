@@ -47,7 +47,7 @@ namespace HumidityService.Infrastructure.Persistence.Dwh.Migrations
                         .Annotation("SqlServer:Identity", "1, 1"),
                     LocationSlug = table.Column<string>(type: "varchar(100)", unicode: false, maxLength: 100, nullable: false),
                     DanfossDeviceId = table.Column<string>(type: "varchar(100)", unicode: false, maxLength: 100, nullable: true, collation: "Latin1_General_100_BIN2"),
-                    RoomName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
+                    RoomName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true, collation: "Danish_Norwegian_CI_AS"),
                     IsLocationLevel = table.Column<bool>(type: "bit", nullable: false)
                 },
                 constraints: table =>

@@ -145,7 +145,7 @@ A feature may only be marked `[x]` after the `definition-of-done` skill (`.claud
 * Implement a **Temperature and Humidity Fact Table** (`FactIndoorClimateReading`).
 * Implement a **Temperature and Humidity Fact Table** (`FactOutdoorClimateReading`).
 
-### - [ ] Feature 8: Data Processing & ETL Logic
+### - [x] Feature 8: Data Processing & ETL Logic
 * Build a core process to parse raw JSON source structures using the Danfoss OpenAPI specification.
 * Run the sync as its own timer function once a day (03:00 UTC), not chained after every hourly ingestion (decided 2026-12-01, see the resolved decision below). It catches up on the last `DwhSync__CatchUpDays` (default 7) days' hours that aren't loaded yet.
 * Support an argument parameter to trigger processing independently without pulling fresh API data: an HTTP trigger (`POST /api/dwh-sync?from=&to=&location=&reprocess=`, function key).

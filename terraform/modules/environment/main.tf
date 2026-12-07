@@ -89,7 +89,10 @@ resource "azurerm_key_vault_secret" "sql_connection_string" {
   # Active Directory Managed Identity auth: no password/secret embedded, but the connection
   # string is centralized here like the others so the Function App only ever needs one
   # Key Vault reference per setting.
-  value        = "Server=tcp:${module.sql.server_fqdn},1433;Database=${module.sql.database_name};Authentication=Active Directory Managed Identity;"
+  # Connect Timeout=60: the serverless database auto-pauses (Feature 3) and can take up to about
+  # a minute to resume. With the default 15 s the daily DWH sync timed out in the post-login phase
+  # (SqlException -2, 2026-12-03..06), and EF Core's retry doesn't treat -2 as transient.
+  value        = "Server=tcp:${module.sql.server_fqdn},1433;Database=${module.sql.database_name};Authentication=Active Directory Managed Identity;Connect Timeout=60;"
   key_vault_id = var.shared_key_vault_id
 }
 
